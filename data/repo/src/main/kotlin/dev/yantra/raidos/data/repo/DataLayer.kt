@@ -3,6 +3,7 @@ package dev.yantra.raidos.data.repo
 import android.content.Context
 import dev.yantra.raidos.core.model.LatLng
 import dev.yantra.raidos.core.model.ParkingSpot
+import dev.yantra.raidos.core.model.RideSamples
 import dev.yantra.raidos.core.model.Trip
 import dev.yantra.raidos.data.db.EmergencyContactEntity
 import dev.yantra.raidos.data.db.ParkingSpotEntity
@@ -13,11 +14,13 @@ import dev.yantra.raidos.data.telemetry.RideFileStore
 import dev.yantra.raidos.data.telemetry.RideSampleCache
 import dev.yantra.raidos.data.telemetry.RouteLine
 import dev.yantra.raidos.data.telemetry.ridesDir
+import dev.yantra.raidos.data.telemetry.toGpx
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /**
  * A finished ride and its route, simplified to at most a few hundred points.
@@ -58,6 +61,23 @@ class DataLayer(private val context: Context) {
             )
         }
     }.flowOn(Dispatchers.Default)
+
+    /**
+     * Everything recorded for one ride; reads the raw or packed file off the main thread.
+     *
+     * Args:
+     *     rideId: The trip's id.
+     */
+    suspend fun rideSamples(rideId: String): RideSamples = withContext(Dispatchers.IO) { rideCache.get(rideId) }
+
+    /**
+     * A ride's GPS track as a GPX document.
+     *
+     * Args:
+     *     rideId: The trip's id.
+     *     name: Track name inside the file.
+     */
+    suspend fun rideGpx(rideId: String, name: String): String = toGpx(name, rideSamples(rideId).gps)
 
     /** The latest parking spot, or null before the first one. */
     fun latestParking(): Flow<ParkingSpot?> = database.parking().observeLatest().map { e ->

@@ -28,6 +28,7 @@ import dev.yantra.raidos.feature.garage.GarageScreen
 import dev.yantra.raidos.feature.garage.ServiceScheduleScreen
 import dev.yantra.raidos.feature.garage.SpendingScreen
 import dev.yantra.raidos.feature.history.HistoryScreen
+import dev.yantra.raidos.feature.history.RideDetailScreen
 import dev.yantra.raidos.feature.onboarding.OnboardingScreen
 import dev.yantra.raidos.feature.onboarding.Setup
 import dev.yantra.raidos.feature.parking.ParkingScreen
@@ -40,9 +41,10 @@ import dev.yantra.raidos.service.ride.RideService
 private object Routes {
     const val HOME = "home"
     const val SETUP = "setup"
-    const val SETUP_BIKE = "setup/bike"
+    const val SETUP_STEP = "setup/{step}"
     const val RIDE = "ride"
     const val HISTORY = "history"
+    const val RIDE_DETAIL = "history/{id}"
     const val GARAGE = "garage"
     const val SETTINGS = "settings"
     const val PARKING = "parking"
@@ -68,7 +70,7 @@ fun RaidOsNavHost() {
     val data = graph.data
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: Routes.HOME
-    val openRide: (String) -> Unit = { _ -> nav.navigate(Routes.HISTORY) }
+    val openRide: (String) -> Unit = { id -> nav.navigate("history/$id") }
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
@@ -81,13 +83,13 @@ fun RaidOsNavHost() {
                     modifier = Modifier.statusBarsPadding(),
                 )
             }
-            composable(Routes.SETUP_BIKE) {
+            composable(Routes.SETUP_STEP) { e ->
                 OnboardingScreen(
                     data,
                     onBikePaired = {},
                     onDone = { nav.popBackStack() },
                     modifier = Modifier.statusBarsPadding(),
-                    bikeOnly = true,
+                    onlyStep = e.arguments?.getString("step")?.toIntOrNull() ?: 2,
                 )
             }
             composable(Routes.HOME) {
@@ -105,7 +107,16 @@ fun RaidOsNavHost() {
                     modifier = content,
                 )
             }
-            composable(Routes.HISTORY) { HistoryScreen(data, graph.map, content) }
+            composable(Routes.HISTORY) { HistoryScreen(data, graph.map, onRide = openRide, modifier = content) }
+            composable(Routes.RIDE_DETAIL) { e ->
+                RideDetailScreen(
+                    data,
+                    graph.map,
+                    e.arguments?.getString("id").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            }
             composable(Routes.GARAGE) {
                 GarageScreen(data, onSchedule = {
                     nav.navigate(Routes.SCHEDULE)
@@ -128,7 +139,13 @@ fun RaidOsNavHost() {
                 FuelLogScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)
+                SettingsScreen(
+                    data = data,
+                    onBikePaired = { RideService.connect(context) },
+                    onEditBike = { nav.navigate("setup/2") },
+                    onPickIntercom = { nav.navigate("setup/3") },
+                    modifier = content,
+                )
             }
             composable(Routes.PARKING) {
                 ParkingScreen(data, graph.map, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())

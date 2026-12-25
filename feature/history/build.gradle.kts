@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     implementation(project(":core:map"))
+    implementation(libs.androidx.activity.compose)
 }

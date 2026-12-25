@@ -85,7 +85,6 @@ object Setup {
 }
 
 private const val STEPS = 5
-private const val STEP_BIKE = 2
 
 /**
  * First-run setup in five steps: pair the bike, the bike's details, the intercom, permissions,
@@ -95,7 +94,7 @@ private const val STEP_BIKE = 2
  *     data: Storage.
  *     onBikePaired: Called after pairing, to connect.
  *     onDone: Called when the rider finishes.
- *     bikeOnly: Shows only the bike details step, for editing them from Settings.
+ *     onlyStep: Shows just this step (2 bike details, 3 intercom), for editing from Settings.
  */
 @Composable
 fun OnboardingScreen(
@@ -103,27 +102,27 @@ fun OnboardingScreen(
     onBikePaired: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    bikeOnly: Boolean = false,
+    onlyStep: Int? = null,
 ) {
     val context = LocalContext.current
-    var step by rememberSaveable { mutableIntStateOf(if (bikeOnly) STEP_BIKE else 1) }
+    var step by rememberSaveable { mutableIntStateOf(onlyStep ?: 1) }
     // A plain holder, not state: steps set it while composing, and that must not recompose.
     val save = remember { SaveSlot() }
     val scope = rememberCoroutineScope()
     val finish = {
-        if (!bikeOnly) Setup.markDone(context)
+        if (!(onlyStep != null)) Setup.markDone(context)
         onDone()
     }
     val next: () -> Unit = {
         scope.launch {
             save.action()
             save.action = {}
-            if (bikeOnly || step == STEPS) finish() else step++
+            if ((onlyStep != null) || step == STEPS) finish() else step++
         }
     }
 
     Column(modifier.fillMaxSize().background(RaidColors.Ground).padding(horizontal = 20.dp)) {
-        if (!bikeOnly) {
+        if (!(onlyStep != null)) {
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(STEPS) { i ->
                     Box(
@@ -159,7 +158,7 @@ fun OnboardingScreen(
             Modifier.navigationBarsPadding().padding(vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (bikeOnly) {
+            if ((onlyStep != null)) {
                 TextButton(onClick = onDone) { Text("Cancel") }
             } else if (step > 1) {
                 TextButton(onClick = {
@@ -168,7 +167,7 @@ fun OnboardingScreen(
                 }) { Text("Back") }
             }
             Box(Modifier.weight(1f))
-            if (!bikeOnly && step < STEPS) {
+            if (!(onlyStep != null) && step < STEPS) {
                 TextButton(onClick = {
                     save.action = {}
                     step++
@@ -183,7 +182,7 @@ fun OnboardingScreen(
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
-                    if (bikeOnly) {
+                    if ((onlyStep != null)) {
                         "Save"
                     } else if (step == STEPS) {
                         "Done"
