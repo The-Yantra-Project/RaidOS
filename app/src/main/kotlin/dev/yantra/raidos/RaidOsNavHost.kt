@@ -49,7 +49,8 @@ private val tabs = listOf(
 fun RaidOsNavHost() {
     val nav = rememberNavController()
     val context = LocalContext.current
-    val data = (context.applicationContext as RaidOsApplication).graph.data
+    val graph = (context.applicationContext as RaidOsApplication).graph
+    val data = graph.data
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: Routes.RIDE
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
@@ -57,12 +58,12 @@ fun RaidOsNavHost() {
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
         NavHost(nav, startDestination = Routes.RIDE) {
             composable(Routes.RIDE) { RideScreen(onParking = { nav.navigate(Routes.PARKING) }, modifier = content) }
-            composable(Routes.HISTORY) { HistoryScreen(content) }
+            composable(Routes.HISTORY) { HistoryScreen(data, graph.map, content) }
             composable(Routes.GARAGE) { GarageScreen(content) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)
             }
-            composable(Routes.PARKING) { ParkingScreen(data, Modifier.statusBarsPadding()) }
+            composable(Routes.PARKING) { ParkingScreen(data, graph.map, Modifier.statusBarsPadding()) }
         }
         if (tabs.any { it.key == route }) {
             FloatingNavBar(

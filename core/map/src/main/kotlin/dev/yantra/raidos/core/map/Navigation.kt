@@ -75,10 +75,23 @@ interface Guidance {
     suspend fun stop()
 }
 
+/**
+ * What to draw on a map. The camera fits everything drawn; with nothing drawn it shows India.
+ *
+ * Attributes:
+ *     routes: Lines to draw, such as ride tracks.
+ *     markers: Points to mark, such as the parking spot.
+ */
+data class MapContent(val routes: List<List<LatLng>> = emptyList(), val markers: List<LatLng> = emptyList())
+
 /** Map surface; each provider draws with its own SDK. */
 interface MapSurface {
+    /**
+     * Args:
+     *     content: Routes and markers to draw.
+     */
     @Composable
-    fun Map(modifier: Modifier)
+    fun Map(content: MapContent, modifier: Modifier)
 }
 
 /** One switchable navigation stack. Search, guidance and map always come from the same provider. */

@@ -4,6 +4,7 @@ import android.content.Context
 import dev.yantra.raidos.core.model.LatLng
 import dev.yantra.raidos.core.model.ParkingSpot
 import dev.yantra.raidos.core.model.SyncMeta
+import dev.yantra.raidos.core.model.Trip
 import dev.yantra.raidos.data.db.EmergencyContactEntity
 import dev.yantra.raidos.data.db.ParkingSpotEntity
 import dev.yantra.raidos.data.db.RaidOsDatabase
@@ -11,10 +12,21 @@ import dev.yantra.raidos.data.db.SyncColumns
 import dev.yantra.raidos.data.telemetry.CompactRidesWorker
 import dev.yantra.raidos.data.telemetry.RideFileStore
 import dev.yantra.raidos.data.telemetry.RideSampleCache
+import dev.yantra.raidos.data.telemetry.RouteLine
 import dev.yantra.raidos.data.telemetry.ridesDir
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+
+/**
+ * A finished ride and its route, simplified to at most a few hundred points.
+ *
+ * Attributes:
+ *     route: Empty when the ride had no GPS fixes.
+ */
+data class RideOnMap(val trip: Trip, val route: List<LatLng>)
 
 private fun SyncColumns.toMeta() = SyncMeta(id, updatedAtMs, deviceId, deleted)
 
@@ -39,6 +51,16 @@ class DataLayer(private val context: Context) {
     val rideRecorder: RideRecorder by lazy {
         RideRecorder(database.trips(), database.parking(), rideFiles, { deviceId })
     }
+
+    /** Finished rides, newest first, each with its simplified route for maps. */
+    fun finishedRides(): Flow<List<RideOnMap>> = database.trips().observeAll().map { all ->
+        all.filter { it.endMs != null }.map {
+            RideOnMap(
+                Trip(it.sync.toMeta(), it.startMs, it.endMs, it.distanceM, it.idleMs, it.topSpeedKmh),
+                it.route?.let(RouteLine::decode).orEmpty(),
+            )
+        }
+    }.flowOn(Dispatchers.Default)
 
     /** The latest parking spot, or null before the first one. */
     fun latestParking(): Flow<ParkingSpot?> = database.parking().observeLatest().map { e ->

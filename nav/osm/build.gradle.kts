@@ -5,4 +5,6 @@ plugins {
 dependencies {
     implementation(project(":core:map"))
     implementation(project(":core:location"))
+    implementation(project(":core:designsystem"))
+    implementation(libs.maplibre.android)
 }
