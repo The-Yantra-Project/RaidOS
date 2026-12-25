@@ -1,0 +1,79 @@
+package dev.yantra.raidos
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import dev.yantra.raidos.core.designsystem.FloatingNavBar
+import dev.yantra.raidos.core.designsystem.NavTab
+import dev.yantra.raidos.core.designsystem.RaidColors
+import dev.yantra.raidos.core.designsystem.RaidIcons
+import dev.yantra.raidos.feature.garage.GarageScreen
+import dev.yantra.raidos.feature.history.HistoryScreen
+import dev.yantra.raidos.feature.parking.ParkingScreen
+import dev.yantra.raidos.feature.ride.RideScreen
+import dev.yantra.raidos.feature.settings.SettingsScreen
+
+private object Routes {
+    const val RIDE = "ride"
+    const val HISTORY = "history"
+    const val GARAGE = "garage"
+    const val SETTINGS = "settings"
+    const val PARKING = "parking"
+}
+
+private val tabs = listOf(
+    NavTab(Routes.RIDE, "Ride", RaidIcons.Ride),
+    NavTab(Routes.HISTORY, "History", RaidIcons.History),
+    NavTab(Routes.GARAGE, "Garage", RaidIcons.Garage),
+    NavTab(Routes.SETTINGS, "Settings", RaidIcons.Settings),
+)
+
+/** Top-level navigation: four tabs under the floating bar, plus full-screen destinations. */
+@Composable
+fun RaidOsNavHost() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: Routes.RIDE
+    val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
+
+    Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
+        NavHost(nav, startDestination = Routes.RIDE) {
+            composable(Routes.RIDE) { RideScreen(content) }
+            composable(Routes.HISTORY) { HistoryScreen(content) }
+            composable(Routes.GARAGE) { GarageScreen(content) }
+            composable(Routes.SETTINGS) { SettingsScreen(content) }
+            composable(Routes.PARKING) { ParkingScreen(Modifier.statusBarsPadding()) }
+        }
+        if (tabs.any { it.key == route }) {
+            FloatingNavBar(
+                tabs = tabs,
+                selectedKey = route,
+                onSelect = { key ->
+                    nav.navigate(key) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+            )
+        }
+    }
+}
