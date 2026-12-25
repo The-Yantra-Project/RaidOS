@@ -22,6 +22,7 @@ import dev.yantra.raidos.core.designsystem.FloatingNavBar
 import dev.yantra.raidos.core.designsystem.NavTab
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.RaidIcons
+import dev.yantra.raidos.feature.garage.FuelLogScreen
 import dev.yantra.raidos.feature.garage.GarageScreen
 import dev.yantra.raidos.feature.garage.ServiceScheduleScreen
 import dev.yantra.raidos.feature.garage.SpendingScreen
@@ -39,6 +40,7 @@ private object Routes {
     const val PARKING = "parking"
     const val SCHEDULE = "garage/schedule"
     const val SPENDING = "garage/spending"
+    const val FUEL = "garage/fuel"
 }
 
 private val tabs = listOf(
@@ -66,13 +68,23 @@ fun RaidOsNavHost() {
             composable(Routes.GARAGE) {
                 GarageScreen(data, onSchedule = {
                     nav.navigate(Routes.SCHEDULE)
-                }, onSpending = { nav.navigate(Routes.SPENDING) }, modifier = content)
+                }, onSpending = {
+                    nav.navigate(Routes.SPENDING)
+                }, onFuel = { nav.navigate(Routes.FUEL) }, modifier = content)
             }
             composable(Routes.SCHEDULE) {
                 ServiceScheduleScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
             }
             composable(Routes.SPENDING) {
-                SpendingScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
+                SpendingScreen(
+                    data,
+                    onBack = { nav.popBackStack() },
+                    onFuel = { nav.navigate(Routes.FUEL) },
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            }
+            composable(Routes.FUEL) {
+                FuelLogScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)

@@ -39,7 +39,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.yantra.raidos.bike.link.BikePairing
 import dev.yantra.raidos.bridge.dnd.RideDnd
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
+import dev.yantra.raidos.core.designsystem.Appearance
+import dev.yantra.raidos.core.designsystem.AppearancePrefs
+import dev.yantra.raidos.core.designsystem.MonoLabel
 import dev.yantra.raidos.core.designsystem.RaidColors
+import dev.yantra.raidos.core.designsystem.RaidIcons
+import dev.yantra.raidos.core.designsystem.Segmented
 import dev.yantra.raidos.data.repo.DataLayer
 import kotlinx.coroutines.launch
 
@@ -107,6 +112,14 @@ fun SettingsScreen(data: DataLayer, onBikePaired: () -> Unit, modifier: Modifier
             .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
         Text("Settings", color = RaidColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        val appearance by AppearancePrefs.state()
+        MonoLabel("Appearance", Modifier.padding(top = 16.dp), icon = RaidIcons.Moon)
+        Segmented(
+            listOf("Auto", "Light", "Dark"),
+            Appearance.entries.indexOf(appearance),
+            onSelect = { AppearancePrefs.set(context, Appearance.entries[it]) },
+            modifier = Modifier.padding(top = 8.dp),
+        )
         Text("Bike", color = RaidColors.TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
         Text(
             address?.let { "Paired: $it" } ?: "No bike paired yet",

@@ -3,6 +3,7 @@ package dev.yantra.raidos.nav.osm
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -11,7 +12,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.yantra.raidos.core.designsystem.RaidColors
+import dev.yantra.raidos.core.designsystem.LocalRaidPalette
 import dev.yantra.raidos.core.map.MapContent
 import dev.yantra.raidos.core.map.MapSurface
 import dev.yantra.raidos.core.model.LatLng
@@ -33,7 +34,8 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 // OpenFreeMap: OSM vector tiles with no API key or usage limit; attribution is shown on the map.
-private const val STYLE = "https://tiles.openfreemap.org/styles/dark"
+private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
+private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron"
 private const val ROUTES = "raidos-routes"
 private const val MARKERS = "raidos-markers"
 private const val PADDING_PX = 120
@@ -45,20 +47,21 @@ object OsmMapSurface : MapSurface {
     override fun Map(content: MapContent, modifier: Modifier) {
         val context = LocalContext.current
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        val style = remember { CompletableDeferred<Style>() }
+        val palette = LocalRaidPalette.current
+        val style = remember(palette) { CompletableDeferred<Style>() }
         val view =
-            remember {
+            remember(palette) {
                 MapLibre.getInstance(context.applicationContext)
                 MapView(context).apply {
                     onCreate(null)
                     getMapAsync { map ->
                         map.uiSettings.isRotateGesturesEnabled = false
-                        map.setStyle(Style.Builder().fromUri(STYLE)) { s ->
+                        map.setStyle(Style.Builder().fromUri(if (palette.dark) STYLE_DARK else STYLE_LIGHT)) { s ->
                             s.addSource(GeoJsonSource(ROUTES))
                             s.addSource(GeoJsonSource(MARKERS))
                             s.addLayer(
                                 LineLayer(ROUTES, ROUTES).withProperties(
-                                    PropertyFactory.lineColor(RaidColors.Accent.toArgb()),
+                                    PropertyFactory.lineColor(palette.accent.toArgb()),
                                     PropertyFactory.lineWidth(4f),
                                     PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
                                     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
@@ -66,9 +69,9 @@ object OsmMapSurface : MapSurface {
                             )
                             s.addLayer(
                                 CircleLayer(MARKERS, MARKERS).withProperties(
-                                    PropertyFactory.circleColor(RaidColors.Position.toArgb()),
+                                    PropertyFactory.circleColor(palette.secondary.toArgb()),
                                     PropertyFactory.circleRadius(8f),
-                                    PropertyFactory.circleStrokeColor(RaidColors.Text.toArgb()),
+                                    PropertyFactory.circleStrokeColor(palette.surface.toArgb()),
                                     PropertyFactory.circleStrokeWidth(2f),
                                 ),
                             )
@@ -77,7 +80,7 @@ object OsmMapSurface : MapSurface {
                     }
                 }
             }
-        DisposableEffect(lifecycle) {
+        DisposableEffect(lifecycle, view) {
             val observer =
                 LifecycleEventObserver { _, event ->
                     when (event) {
@@ -95,7 +98,7 @@ object OsmMapSurface : MapSurface {
                 view.onDestroy()
             }
         }
-        LaunchedEffect(content) {
+        LaunchedEffect(content, style) {
             val s = style.await()
             s.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(
                 FeatureCollection.fromFeatures(
@@ -109,7 +112,7 @@ object OsmMapSurface : MapSurface {
             )
             view.getMapAsync { map -> map.moveCamera(camera(content)) }
         }
-        AndroidView(factory = { view }, modifier = modifier)
+        key(view) { AndroidView(factory = { view }, modifier = modifier) }
     }
 }
 
