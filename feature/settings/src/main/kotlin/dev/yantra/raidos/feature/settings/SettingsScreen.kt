@@ -7,5 +7,9 @@ import dev.yantra.raidos.core.designsystem.PlaceholderScreen
 /** Settings screen. */
 @Composable
 fun SettingsScreen(modifier: Modifier = Modifier) {
-    PlaceholderScreen(title = "Settings", note = "Devices, navigation provider, riding, safety and data.", modifier = modifier)
+    PlaceholderScreen(
+        title = "Settings",
+        note = "Devices, navigation provider, riding, safety and data.",
+        modifier = modifier,
+    )
 }

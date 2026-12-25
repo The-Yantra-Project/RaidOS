@@ -7,5 +7,9 @@ import dev.yantra.raidos.core.designsystem.PlaceholderScreen
 /** Onboarding screen. */
 @Composable
 fun OnboardingScreen(modifier: Modifier = Modifier) {
-    PlaceholderScreen(title = "Onboarding", note = "Pair the bike, pick the intercom, add emergency contacts.", modifier = modifier)
+    PlaceholderScreen(
+        title = "Onboarding",
+        note = "Pair the bike, pick the intercom, add emergency contacts.",
+        modifier = modifier,
+    )
 }

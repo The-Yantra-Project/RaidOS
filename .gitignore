@@ -1,9 +1,63 @@
+# Gradle and Kotlin
 .gradle/
 build/
 .kotlin/
-local.properties
-.idea/
-*.iml
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
 captures/
 .externalNativeBuild/
 .cxx/
+/app/release/
+lint-results*.*
+
+# Local machine config and secrets
+local.properties
+keystore.properties
+secrets.properties
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+google-services.json
+service-account*.json
+
+# Bluetooth captures and bug reports (contain personal data)
+*.cfa
+*.log
+*.pcap
+*.pcapng
+btsnoop_hci*
+bugreport*.zip
+bugreport*.txt
+captures-bt/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.fleet/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+.directory
+
+# Python tooling (uv, pre-commit)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

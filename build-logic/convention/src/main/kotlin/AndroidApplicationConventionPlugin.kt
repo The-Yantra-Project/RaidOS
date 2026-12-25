@@ -3,11 +3,17 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
-/** The RaidOS app module: release builds use R8 full mode with resource shrinking. */
+/**
+ * The RaidOS app module.
+ *
+ * Version name and code come from the latest `vX.Y.Z` git tag; release builds use R8 full
+ * mode with resource shrinking.
+ */
 class AndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.application")
         pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
+        val version = gitVersion()
         extensions.configure<ApplicationExtension> {
             namespace = RaidOs.APPLICATION_ID
             compileSdk = RaidOs.COMPILE_SDK
@@ -16,8 +22,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 applicationId = RaidOs.APPLICATION_ID
                 minSdk = RaidOs.MIN_SDK
                 targetSdk = RaidOs.TARGET_SDK
-                versionCode = 1
-                versionName = "0.1.0"
+                versionCode = version.code
+                versionName = version.name
             }
             buildFeatures.compose = true
             compileOptions {
@@ -25,6 +31,9 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 targetCompatibility = RaidOs.JAVA_VERSION
             }
             buildTypes {
+                getByName("debug") {
+                    versionNameSuffix = "-debug"
+                }
                 getByName("release") {
                     isMinifyEnabled = true
                     isShrinkResources = true

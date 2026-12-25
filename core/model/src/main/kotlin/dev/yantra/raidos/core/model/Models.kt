@@ -9,12 +9,7 @@ package dev.yantra.raidos.core.model
  *     deviceId: Phone that made the last change.
  *     deleted: Tombstone instead of a hard delete.
  */
-data class SyncMeta(
-    val id: String,
-    val updatedAtMs: Long,
-    val deviceId: String,
-    val deleted: Boolean = false,
-)
+data class SyncMeta(val id: String, val updatedAtMs: Long, val deviceId: String, val deleted: Boolean = false)
 
 /** A point on the earth in WGS84 degrees. */
 data class LatLng(val lat: Double, val lng: Double)

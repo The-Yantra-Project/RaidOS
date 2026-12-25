@@ -1,0 +1,77 @@
+# Git hooks for RaidOS. Install with: uv run pre-commit install
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+minimum_pre_commit_version: "4.0.0"
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.bat$
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-xml
+      - id: check-json
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: detect-private-key
+      - id: forbid-new-submodules
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--baseline, .secrets.baseline]
+        exclude: ^(uv\.lock|gradle/wrapper/gradle-wrapper\.jar)$
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.21.1
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]
+
+  - repo: local
+    hooks:
+      - id: google-api-key
+        name: no Google API keys
+        description: Maps/Places keys belong in local.properties, which is git-ignored.
+        language: pygrep
+        entry: AIza[0-9A-Za-z_-]{35}
+        exclude: ^\.pre-commit-config\.yaml$
+
+      - id: forbid-secret-files
+        name: no keystores, local.properties or service configs
+        language: fail
+        entry: These files hold signing keys or credentials and must not be committed.
+        files: (\.(jks|keystore|p12|pfx|pem|key)|(^|/)local\.properties|(^|/)google-services\.json|(^|/)keystore\.properties)$
+
+      - id: spotless
+        name: format Kotlin, Gradle and text files (Spotless + ktlint)
+        language: system
+        entry: ./gradlew spotlessApply --console=plain -q
+        pass_filenames: false
+        files: \.(kt|kts|md|toml|xml|pro)$|(^|/)\.(gitignore|editorconfig)$
+
+      - id: unit-tests
+        name: unit tests
+        language: system
+        entry: ./gradlew test --console=plain -q
+        pass_filenames: false
+        files: \.(kt|kts|toml|xml|properties)$
+
+      - id: android-lint-and-release-build
+        name: Android lint and release build (R8)
+        language: system
+        entry: ./gradlew lintDebug assembleRelease --console=plain -q
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

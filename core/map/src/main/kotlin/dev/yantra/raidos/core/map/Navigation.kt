@@ -10,8 +10,19 @@ enum class NavProviderId { GoogleMapsApp, GoogleInApp, Osm }
 
 /** The kind of turn shown on the cluster. */
 enum class ManeuverType {
-    Straight, SlightLeft, Left, SharpLeft, SlightRight, Right, SharpRight,
-    UTurn, RoundaboutEnter, RoundaboutExit, Merge, Fork, Arrive,
+    Straight,
+    SlightLeft,
+    Left,
+    SharpLeft,
+    SlightRight,
+    Right,
+    SharpRight,
+    UTurn,
+    RoundaboutEnter,
+    RoundaboutExit,
+    Merge,
+    Fork,
+    Arrive,
 }
 
 /**

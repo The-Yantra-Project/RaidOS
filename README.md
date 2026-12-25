@@ -23,6 +23,54 @@ Decode a Bluetooth capture:
 ./gradlew :tools:snoop:run --args="/path/to/btsnoop_hci.log"
 ```
 
+## Developer setup
+
+Tooling (git hooks, release automation) is managed with [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+```
+
+```bash
+uv run pre-commit install
+```
+
+| Hook stage | Checks |
+|---|---|
+| pre-commit | whitespace, line endings, merge markers, YAML/TOML/XML/JSON syntax, files over 1 MB, private keys, secrets (detect-secrets), Google API keys, keystores and `local.properties`, Spotless + ktlint formatting (auto-fixes), unit tests |
+| commit-msg | [Conventional Commits](https://www.conventionalcommits.org/) via commitizen |
+| pre-push | Android lint and an R8 release build |
+
+Run every hook on the whole repo:
+
+```bash
+uv run pre-commit run --all-files
+```
+
+If detect-secrets flags a false positive, mark it in the baseline:
+
+```bash
+uv run detect-secrets audit .secrets.baseline
+```
+
+Secrets such as the Google Maps API key go in `local.properties`, which is git-ignored.
+
+## Versioning and releases
+
+The version comes from git tags only. The latest `vX.Y.Z` tag sets `versionName` (`X.Y.Z`, plus `-debug` for debug builds) and `versionCode` (`X * 1_000_000 + Y * 1_000 + Z`). Nothing in the source needs editing.
+
+To release, let commitizen pick the next [SemVer](https://semver.org/) version from the commits since the last tag (`fix` → patch, `feat` → minor, breaking change → major; while on 0.x, breaking changes bump the minor), update `CHANGELOG.md`, commit and tag:
+
+```bash
+uv run cz bump
+```
+
+Preview without changing anything:
+
+```bash
+uv run cz bump --dry-run
+```
+
 ## Layout
 
 | Folder | What lives there |
