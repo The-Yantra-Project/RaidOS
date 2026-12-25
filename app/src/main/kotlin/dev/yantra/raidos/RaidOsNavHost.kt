@@ -77,7 +77,9 @@ fun RaidOsNavHost() {
             composable(Routes.SETTINGS) {
                 SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)
             }
-            composable(Routes.PARKING) { ParkingScreen(data, graph.map, Modifier.statusBarsPadding()) }
+            composable(Routes.PARKING) {
+                ParkingScreen(data, graph.map, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
+            }
         }
         if (tabs.any { it.key == route }) {
             FloatingNavBar(

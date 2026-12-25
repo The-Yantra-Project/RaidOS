@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -150,21 +152,28 @@ fun SettingsScreen(data: DataLayer, onBikePaired: () -> Unit, modifier: Modifier
             }
         }
         Text("Do not disturb", color = RaidColors.TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 24.dp))
-        Row(Modifier.padding(top = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .padding(top = 4.dp)
+                .fillMaxWidth()
+                .toggleable(
+                    value = dndAuto && dndAccess,
+                    enabled = dndAccess,
+                    role = Role.Switch,
+                    onValueChange = {
+                        RideDnd.setAuto(context, it)
+                        dndAuto = it
+                    },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 "Turn on while riding; starred contacts still ring",
                 color = RaidColors.Text,
                 fontSize = 16.sp,
                 modifier = Modifier.weight(1f),
             )
-            Switch(
-                checked = dndAuto && dndAccess,
-                enabled = dndAccess,
-                onCheckedChange = {
-                    RideDnd.setAuto(context, it)
-                    dndAuto = it
-                },
-            )
+            Switch(checked = dndAuto && dndAccess, enabled = dndAccess, onCheckedChange = null)
         }
         if (!dndAccess) {
             Button(

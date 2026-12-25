@@ -22,12 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yantra.raidos.core.designsystem.RaidColors
+import dev.yantra.raidos.core.designsystem.ScreenHeader
 import dev.yantra.raidos.core.location.FusedLocationSource
 import dev.yantra.raidos.core.location.SamplingProfile
 import dev.yantra.raidos.core.map.MapContent
@@ -45,15 +45,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  *     map: Map to show the spot on.
  */
 @Composable
-fun ParkingScreen(data: DataLayer, map: MapSurface, modifier: Modifier = Modifier) {
+fun ParkingScreen(data: DataLayer, map: MapSurface, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spot by remember { data.latestParking() }.collectAsStateWithLifecycle(null)
     var message by remember { mutableStateOf<String?>(null) }
     val buttons = ButtonDefaults.buttonColors(containerColor = RaidColors.Accent, contentColor = RaidColors.OnAccent)
 
-    Column(modifier.fillMaxSize().background(RaidColors.Ground).padding(horizontal = 20.dp, vertical = 24.dp)) {
-        Text("Where did I park", color = RaidColors.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    Column(modifier.fillMaxSize().background(RaidColors.Ground).padding(horizontal = 20.dp, vertical = 12.dp)) {
+        ScreenHeader("Where did I park", onBack)
         val s = spot
         if (s == null) {
             Text(

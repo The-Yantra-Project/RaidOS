@@ -33,8 +33,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.yantra.raidos.core.designsystem.RaidColors
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToLong
 
 internal fun rupees(locale: Locale, paise: Long) = String.format(locale, "₹%,.0f", paise / 100.0)
 
@@ -115,6 +117,7 @@ internal fun NumberField(label: String, value: String, placeholder: String? = nu
         onValueChange = onChange,
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it) } },
+        supportingText = placeholder?.takeIf { value.isEmpty() }?.let { { Text("Leave empty for $it") } },
         singleLine = true,
         isError = value.isNotEmpty() && number(value) == null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -122,12 +125,23 @@ internal fun NumberField(label: String, value: String, placeholder: String? = nu
     )
 }
 
+/** A number as typed by a person: no trailing zeros, no grouping. */
+internal fun plain(value: Double): String = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+
+internal fun plainRupees(paise: Long): String = BigDecimal.valueOf(paise, 2).stripTrailingZeros().toPlainString()
+
+internal fun paise(rupees: String): Long? = number(rupees)?.let { (it * 100).roundToLong() }
+
+/**
+ * Add or edit dialog. [onDelete], when given, adds a Delete button for an existing entry.
+ */
 @Composable
 internal fun FormDialog(
     title: String,
     canSave: Boolean,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     AlertDialog(
@@ -140,7 +154,17 @@ internal fun FormDialog(
                 onDismiss()
             }) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            Row {
+                onDelete?.let {
+                    TextButton(onClick = {
+                        onDismiss()
+                        it()
+                    }) { Text("Delete", color = RaidColors.Sos) }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 

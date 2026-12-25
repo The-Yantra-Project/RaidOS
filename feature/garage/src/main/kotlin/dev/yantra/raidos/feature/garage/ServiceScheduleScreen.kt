@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.ScreenHeader
 import dev.yantra.raidos.core.model.ServiceKind
+import dev.yantra.raidos.core.model.ServiceRecord
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.garage.checklist
 import dev.yantra.raidos.domain.garage.nextService
@@ -62,6 +63,7 @@ fun ServiceScheduleScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifie
     var odo by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("") }
     var otherVisit by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<ServiceRecord?>(null) }
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
     val dateFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     val known = odometer.takeIf { it > 0 }
@@ -129,16 +131,10 @@ fun ServiceScheduleScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifie
             NumberField("Amount paid (₹)", cost) { cost = it }
             Action("Mark service ${due.slot.number} done") {
                 val km = odoValue ?: return@Action
+                val amount = paise(cost) ?: 0
                 val notes = items.map { it.toString() }.filter { it in done }.joinToString("\n")
                 scope.launch {
-                    garage.addService(
-                        ServiceKind.Scheduled,
-                        km,
-                        ((number(cost) ?: 0.0) * 100).toLong(),
-                        System.currentTimeMillis(),
-                        null,
-                        notes,
-                    )
+                    garage.addService(ServiceKind.Scheduled, km, amount, System.currentTimeMillis(), null, notes)
                 }
                 odo = ""
                 cost = ""
@@ -167,33 +163,34 @@ fun ServiceScheduleScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifie
                     rupees(locale, s.costPaise),
                 ),
             ) {
-                pendingDelete =
-                    PendingDelete("this visit", s.notes ?: "No checklist saved.") { garage.deleteService(s.meta.id) }
+                editing = s
+                otherVisit = true
             }
         }
         item {
-            Action("Log a repair or other visit") { otherVisit = true }
-            Muted("Tap a visit to see its checklist or delete it.", Modifier.padding(top = 8.dp, bottom = 48.dp))
+            Action("Log a repair or other visit") {
+                editing = null
+                otherVisit = true
+            }
+            Muted(
+                "Tap a visit to edit it, see its checklist or delete it.",
+                Modifier.padding(top = 8.dp, bottom = 48.dp),
+            )
         }
     }
 
     if (otherVisit) {
-        var kind by remember { mutableStateOf(ServiceKind.Repair) }
-        var vOdo by remember { mutableStateOf("") }
-        var vCost by remember { mutableStateOf("") }
-        val vKm = number(vOdo) ?: known.takeIf { vOdo.isBlank() }
-        FormDialog("Log a visit", vKm != null && number(vCost) != null, onDismiss = { otherVisit = false }, onSave = {
-            scope.launch {
-                garage.addService(kind, vKm!!, (number(vCost)!! * 100).toLong(), System.currentTimeMillis(), null)
-            }
-        }) {
-            Chips(ServiceKind.entries.filter { it != ServiceKind.Scheduled }, kind) { kind = it }
-            NumberField("Odometer (km)", vOdo, placeholder = known?.let { "%.0f".format(java.util.Locale.ROOT, it) }) {
-                vOdo =
-                    it
-            }
-            NumberField("Amount paid (₹)", vCost) { vCost = it }
-        }
+        val e = editing
+        VisitForm(
+            garage,
+            e,
+            knownKm = known,
+            onDismiss = { otherVisit = false },
+            onDelete = e?.let { v ->
+                { pendingDelete = PendingDelete("this visit") { garage.deleteService(v.meta.id) } }
+            },
+            launch = { block -> scope.launch { block() } },
+        )
     }
     pendingDelete?.let { p -> DeleteDialog(p, onDismiss = { pendingDelete = null }) { scope.launch { p.delete() } } }
 }

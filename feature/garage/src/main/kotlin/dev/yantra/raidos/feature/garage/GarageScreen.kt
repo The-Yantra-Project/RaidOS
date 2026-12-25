@@ -33,7 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.RaidIcons
 import dev.yantra.raidos.core.model.DocumentKind
-import dev.yantra.raidos.core.model.ExpenseCategory
+import dev.yantra.raidos.core.model.Expense
+import dev.yantra.raidos.core.model.FuelEntry
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.garage.DOCUMENT_WARN_DAYS
 import dev.yantra.raidos.domain.garage.fuelEconomy
@@ -46,7 +47,11 @@ import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 
-private enum class Form { Fuel, Expense }
+private sealed interface Edit {
+    data class Fuel(val entry: FuelEntry?) : Edit
+
+    data class Spend(val entry: Expense?) : Edit
+}
 
 /**
  * Garage: alerts, total spend, the next service, the fuel log and document cards.
@@ -68,7 +73,7 @@ fun GarageScreen(data: DataLayer, onSchedule: () -> Unit, onSpending: () -> Unit
     val documents by remember { garage.documents }.collectAsStateWithLifecycle(emptyList())
     val odometer by remember { garage.odometerKm }.collectAsStateWithLifecycle(0.0)
     val soldOn by remember { garage.soldOn }.collectAsStateWithLifecycle(null)
-    var form by remember { mutableStateOf<Form?>(null) }
+    var form by remember { mutableStateOf<Edit?>(null) }
     var alertsOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
 
@@ -153,7 +158,7 @@ fun GarageScreen(data: DataLayer, onSchedule: () -> Unit, onSpending: () -> Unit
                     )} · Service ${rupees(locale, servicePaise)} · Other ${rupees(locale, otherPaise)}",
                 )
                 Muted("Tap for the timeline")
-                Action("Add expense") { form = Form.Expense }
+                Action("Add expense") { form = Edit.Spend(null) }
             }
         }
 
@@ -180,7 +185,7 @@ fun GarageScreen(data: DataLayer, onSchedule: () -> Unit, onSpending: () -> Unit
                     economy.paisePerKm?.let { String.format(locale, "₹%.2f per km", it / 100) }
                         ?: "Log two fills, topping up to full each time, to see km/l.",
                 )
-                Action("Log fuel") { form = Form.Fuel }
+                Action("Log fuel") { form = Edit.Fuel(null) }
             }
         }
         items(fuel.take(5), key = { it.meta.id }) { f ->
@@ -196,7 +201,7 @@ fun GarageScreen(data: DataLayer, onSchedule: () -> Unit, onSpending: () -> Unit
                 ) +
                     kmpl,
             ) {
-                pendingDelete = PendingDelete("this fill-up") { garage.deleteFuel(f.meta.id) }
+                form = Edit.Fuel(f)
             }
         }
 
@@ -235,71 +240,29 @@ fun GarageScreen(data: DataLayer, onSchedule: () -> Unit, onSpending: () -> Unit
                 }
             }
         }
-        item { Muted("Tap a fill-up to delete it.", Modifier.padding(top = 8.dp, bottom = 120.dp)) }
+        item { Muted("Tap a fill-up to edit or delete it.", Modifier.padding(top = 8.dp, bottom = 120.dp)) }
     }
 
-    when (form) {
-        Form.Fuel -> FuelForm(odometer, garage.bikeOdometerKm(), onDismiss = {
-            form = null
-        }) { litres, paise, odo, fromBike ->
-            scope.launch { garage.addFuel(litres, paise, odo, fromBike) }
-        }
+    val launch: (suspend () -> Unit) -> Unit = { block -> scope.launch { block() } }
+    when (val f = form) {
+        is Edit.Fuel -> FuelForm(
+            garage,
+            f.entry,
+            knownKm = garage.bikeOdometerKm() ?: odometer.takeIf { it > 0 },
+            fromBike = garage.bikeOdometerKm() != null,
+            onDismiss = { form = null },
+            onDelete = f.entry?.let { e ->
+                {
+                    pendingDelete =
+                        PendingDelete("this fill-up") { garage.deleteFuel(e.meta.id) }
+                }
+            },
+            launch = launch,
+        )
 
-        Form.Expense -> ExpenseForm(onDismiss = { form = null }) { category, paise, note ->
-            scope.launch { garage.addExpense(category, paise, note) }
-        }
+        is Edit.Spend -> ExpenseForm(garage, f.entry, onDismiss = { form = null }, onDelete = null, launch = launch)
 
         null -> Unit
     }
     pendingDelete?.let { p -> DeleteDialog(p, onDismiss = { pendingDelete = null }) { scope.launch { p.delete() } } }
-}
-
-@Composable
-private fun FuelForm(
-    odometerKm: Double,
-    bikeKm: Double?,
-    onDismiss: () -> Unit,
-    onSave: (Double, Long, Double, Boolean) -> Unit,
-) {
-    val known = bikeKm ?: odometerKm.takeIf { it > 0 }
-    var litres by remember { mutableStateOf("") }
-    var cost by remember { mutableStateOf("") }
-    var odo by remember { mutableStateOf("") }
-    val odoValue = number(odo) ?: known.takeIf { odo.isBlank() }
-    val ok = number(litres)?.let { it > 0 } == true && number(cost) != null && odoValue != null
-    FormDialog("Log fuel", ok, onDismiss, onSave = {
-        onSave(
-            number(litres)!!,
-            (number(cost)!! * 100).toLong(),
-            odoValue!!,
-            odo.isBlank() && bikeKm != null,
-        )
-    }) {
-        NumberField("Litres", litres) { litres = it }
-        NumberField("Amount paid (₹)", cost) { cost = it }
-        NumberField("Odometer (km)", odo, placeholder = known?.let { "%.0f".format(java.util.Locale.ROOT, it) }) {
-            odo =
-                it
-        }
-    }
-}
-
-@Composable
-private fun ExpenseForm(onDismiss: () -> Unit, onSave: (ExpenseCategory, Long, String?) -> Unit) {
-    var category by remember { mutableStateOf(ExpenseCategory.Insurance) }
-    var amount by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    FormDialog("Add expense", number(amount) != null, onDismiss, onSave = {
-        onSave(category, (number(amount)!! * 100).toLong(), note)
-    }) {
-        Chips(ExpenseCategory.entries, category) { category = it }
-        NumberField("Amount (₹)", amount) { amount = it }
-        androidx.compose.material3.OutlinedTextField(
-            note,
-            { note = it },
-            label = { Text("Note") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-    }
 }

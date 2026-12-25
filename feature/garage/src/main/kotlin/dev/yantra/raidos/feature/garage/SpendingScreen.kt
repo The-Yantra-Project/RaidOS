@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.ScreenHeader
+import dev.yantra.raidos.core.model.Expense
+import dev.yantra.raidos.core.model.FuelEntry
+import dev.yantra.raidos.core.model.ServiceRecord
 import dev.yantra.raidos.data.repo.DataLayer
 import java.time.Instant
 import java.time.YearMonth
@@ -33,7 +36,7 @@ private data class Spend(
     val what: String,
     val detail: String?,
     val paise: Long,
-    val delete: suspend () -> Unit,
+    val entry: Any,
 )
 
 /**
@@ -53,25 +56,17 @@ fun SpendingScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifier = Mod
     val services by remember { garage.services }.collectAsStateWithLifecycle(emptyList())
     val expenses by remember { garage.expenses }.collectAsStateWithLifecycle(emptyList())
     var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
+    var editing by remember { mutableStateOf<Any?>(null) }
+    val odometer by remember { garage.odometerKm }.collectAsStateWithLifecycle(0.0)
 
     val all =
         remember(fuel, services, expenses) {
             (
                 fuel.map {
-                    Spend(it.meta.id, it.atMs, "Fuel", String.format(locale, "%.2f l", it.litres), it.costPaise) {
-                        garage.deleteFuel(it.meta.id)
-                    }
+                    Spend(it.meta.id, it.atMs, "Fuel", String.format(locale, "%.2f l", it.litres), it.costPaise, it)
                 } +
-                    services.map {
-                        Spend(it.meta.id, it.atMs, "Service", it.kind.name, it.costPaise) {
-                            garage.deleteService(it.meta.id)
-                        }
-                    } +
-                    expenses.map {
-                        Spend(it.meta.id, it.atMs, it.category.name, it.note, it.amountPaise) {
-                            garage.deleteExpense(it.meta.id)
-                        }
-                    }
+                    services.map { Spend(it.meta.id, it.atMs, "Service", it.kind.name, it.costPaise, it) } +
+                    expenses.map { Spend(it.meta.id, it.atMs, it.category.name, it.note, it.amountPaise, it) }
                 ).sortedByDescending { it.atMs }
         }
     val zone = ZoneId.systemDefault()
@@ -99,11 +94,25 @@ fun SpendingScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifier = Mod
                     "${day(context, s.atMs)}  ${s.what}",
                     listOfNotNull(s.detail, rupees(locale, s.paise)).joinToString(" · "),
                 ) {
-                    pendingDelete = PendingDelete("this ${s.what.lowercase()} entry", delete = s.delete)
+                    editing = s.entry
                 }
             }
         }
-        item { Muted("Tap an entry to delete it.", Modifier.padding(top = 8.dp, bottom = 48.dp)) }
+        item { Muted("Tap an entry to edit or delete it.", Modifier.padding(top = 8.dp, bottom = 48.dp)) }
+    }
+    val launch: (suspend () -> Unit) -> Unit = { block -> scope.launch { block() } }
+    val close = { editing = null }
+    val ask = { label: String, delete: suspend () -> Unit -> pendingDelete = PendingDelete(label, delete = delete) }
+    when (val e = editing) {
+        is FuelEntry -> FuelForm(garage, e, odometer, false, close, {
+            ask("this fill-up") { garage.deleteFuel(e.meta.id) }
+        }, launch)
+
+        is ServiceRecord -> VisitForm(garage, e, odometer, close, {
+            ask("this visit") { garage.deleteService(e.meta.id) }
+        }, launch)
+
+        is Expense -> ExpenseForm(garage, e, close, { ask("this expense") { garage.deleteExpense(e.meta.id) } }, launch)
     }
     pendingDelete?.let { p -> DeleteDialog(p, onDismiss = { pendingDelete = null }) { scope.launch { p.delete() } } }
 }

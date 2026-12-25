@@ -194,7 +194,41 @@ class GarageStore internal constructor(
     /** Deletes an expense. */
     suspend fun deleteExpense(id: String) = dao.deleteExpense(id, System.currentTimeMillis(), deviceId())
 
+    /** Saves changes to a fill-up, keeping its id and time. */
+    suspend fun updateFuel(e: FuelEntry) = dao.upsertFuel(
+        FuelEntryEntity(edited(e.meta.id), e.atMs, e.litres, e.costPaise, e.odometerKm, e.odometerFromBike),
+    )
+
+    /** Saves changes to a service visit, keeping its id and time. */
+    suspend fun updateService(s: ServiceRecord) = dao.upsertService(
+        ServiceRecordEntity(
+            edited(s.meta.id),
+            s.atMs,
+            s.kind,
+            s.odometerKm,
+            s.costPaise,
+            s.notes,
+            s.nextDueKm,
+            s.nextDueMs,
+        ),
+    )
+
+    /** Saves changes to an expense, keeping its id and time. */
+    suspend fun updateExpense(e: Expense) = dao.upsertExpense(
+        ExpenseEntity(
+            edited(e.meta.id),
+            e.atMs,
+            e.category,
+            e.amountPaise,
+            e.note?.takeIf {
+                it.isNotBlank()
+            },
+        ),
+    )
+
     private fun newRow(now: Long) = SyncColumns(UUID.randomUUID().toString(), now, deviceId())
+
+    private fun edited(id: String) = SyncColumns(id, System.currentTimeMillis(), deviceId())
 
     private fun bikeOdometerFlow(): Flow<Double?> = prefFlow(KEY_BIKE_ODOMETER, ::bikeOdometerKm)
 
