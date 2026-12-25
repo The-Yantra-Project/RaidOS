@@ -1,3 +1,10 @@
 plugins {
     id("raidos.android.feature")
 }
+
+dependencies {
+    implementation(project(":bike:link"))
+    implementation(project(":bridge:notifications"))
+    implementation(project(":bridge:dnd"))
+    implementation(libs.androidx.activity.compose)
+}

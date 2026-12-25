@@ -104,6 +104,7 @@ fun GarageScreen(
     val documents by remember { garage.documents }.collectAsStateWithLifecycle(emptyList())
     val odometer by remember { garage.odometerKm }.collectAsStateWithLifecycle(0.0)
     val soldOn by remember { garage.soldOn }.collectAsStateWithLifecycle(null)
+    val name by remember { garage.bikeName }.collectAsStateWithLifecycle("Raider")
     var alertsOpen by rememberSaveable { mutableStateOf(true) }
 
     val economy = remember(fuel) { fuelEconomy(fuel) }
@@ -124,7 +125,7 @@ fun GarageScreen(
         item {
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    MonoLabel(String.format(locale, "TVS Raider 125 · %,d km", odometer.toInt()))
+                    MonoLabel(String.format(locale, "%s · TVS Raider 125 · %,d km", name, odometer.toInt()))
                     DisplayText("Garage", size = 30.sp)
                 }
                 Box {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +28,8 @@ import dev.yantra.raidos.feature.garage.GarageScreen
 import dev.yantra.raidos.feature.garage.ServiceScheduleScreen
 import dev.yantra.raidos.feature.garage.SpendingScreen
 import dev.yantra.raidos.feature.history.HistoryScreen
+import dev.yantra.raidos.feature.onboarding.OnboardingScreen
+import dev.yantra.raidos.feature.onboarding.Setup
 import dev.yantra.raidos.feature.parking.ParkingScreen
 import dev.yantra.raidos.feature.ride.HomeScreen
 import dev.yantra.raidos.feature.ride.RideScreen
@@ -36,6 +39,8 @@ import dev.yantra.raidos.service.ride.RideService
 
 private object Routes {
     const val HOME = "home"
+    const val SETUP = "setup"
+    const val SETUP_BIKE = "setup/bike"
     const val RIDE = "ride"
     const val HISTORY = "history"
     const val GARAGE = "garage"
@@ -67,7 +72,24 @@ fun RaidOsNavHost() {
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
-        NavHost(nav, startDestination = Routes.HOME) {
+        NavHost(nav, startDestination = remember { if (Setup.done(context)) Routes.HOME else Routes.SETUP }) {
+            composable(Routes.SETUP) {
+                OnboardingScreen(
+                    data,
+                    onBikePaired = { RideService.connect(context) },
+                    onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } } },
+                    modifier = Modifier.statusBarsPadding(),
+                )
+            }
+            composable(Routes.SETUP_BIKE) {
+                OnboardingScreen(
+                    data,
+                    onBikePaired = {},
+                    onDone = { nav.popBackStack() },
+                    modifier = Modifier.statusBarsPadding(),
+                    bikeOnly = true,
+                )
+            }
             composable(Routes.HOME) {
                 HomeScreen(data, graph.map, onRide = openRide, onParking = {
                     nav.navigate(Routes.PARKING)
