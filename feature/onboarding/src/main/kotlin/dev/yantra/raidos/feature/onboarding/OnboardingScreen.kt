@@ -77,8 +77,14 @@ import kotlinx.coroutines.launch
 object Setup {
     private const val PREFS = "setup"
     private const val KEY_DONE = "done"
+    private const val KEY_STEP = "step"
 
     fun done(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DONE, false)
+
+    internal fun step(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_STEP, 1)
+
+    internal fun reached(context: Context, step: Int) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putInt(KEY_STEP, step) }
 
     internal fun markDone(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_DONE, true) }
@@ -105,10 +111,11 @@ fun OnboardingScreen(
     onlyStep: Int? = null,
 ) {
     val context = LocalContext.current
-    var step by rememberSaveable { mutableIntStateOf(onlyStep ?: 1) }
+    var step by rememberSaveable { mutableIntStateOf(onlyStep ?: Setup.step(context)) }
     // A plain holder, not state: steps set it while composing, and that must not recompose.
     val save = remember { SaveSlot() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(step) { if (onlyStep == null) Setup.reached(context, step) }
     val finish = {
         if (!(onlyStep != null)) Setup.markDone(context)
         onDone()
@@ -470,10 +477,15 @@ private fun PermissionRow(icon: ImageVector, title: String, reason: String, on: 
 @Composable
 private fun ContactsStep(data: DataLayer, save: SaveSlot) {
     var phones by rememberSaveable { mutableStateOf("") }
+    var saved by remember { mutableStateOf("") }
     val sms = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) { if (phones.isEmpty()) phones = data.emergencyPhones().joinToString(", ") }
+    LaunchedEffect(Unit) {
+        saved = data.emergencyPhones().joinToString(", ")
+        if (phones.isEmpty()) phones = saved
+    }
     save.action = {
-        if (phones.isNotBlank()) {
+        // Unchanged numbers are already saved; re-saving would ask for SMS again for nothing.
+        if (phones.isNotBlank() && phones != saved) {
             data.setEmergencyPhones(phones.split(','))
             sms.launch(Manifest.permission.SEND_SMS)
         }

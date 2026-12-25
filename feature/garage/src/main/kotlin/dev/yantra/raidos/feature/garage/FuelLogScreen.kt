@@ -90,8 +90,10 @@ fun FuelLogScreen(data: DataLayer, onBack: () -> Unit, modifier: Modifier = Modi
                     if (trend.size >= 2) {
                         MonoLabel("km/l · last ${trend.size} fills", Modifier.padding(top = 12.dp))
                         Trend(trend, economy.kmPerLitre)
-                    } else {
+                    } else if (economy.kmPerLitre == null) {
                         Muted("Fill to full twice to see km/l.")
+                    } else {
+                        Muted("The km/l trend shows from the third fill.")
                     }
                 }
             }
