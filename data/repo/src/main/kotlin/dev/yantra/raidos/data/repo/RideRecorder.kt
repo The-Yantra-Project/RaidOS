@@ -1,5 +1,6 @@
 package dev.yantra.raidos.data.repo
 
+import dev.yantra.raidos.core.model.BikeSample
 import dev.yantra.raidos.core.model.GpsSample
 import dev.yantra.raidos.core.model.RideSamples
 import dev.yantra.raidos.data.db.SyncColumns
@@ -70,8 +71,24 @@ class RideRecorder internal constructor(
     suspend fun record(sample: GpsSample) = withContext(io) {
         val w = writer ?: return@withContext
         w.append(sample)
-        val sync = sample.tMs - lastSyncMs >= SYNC_EVERY_MS
-        if (sync) lastSyncMs = sample.tMs
+        flush(w, sample.tMs)
+    }
+
+    /**
+     * Appends one bike reading to the open trip; ignored when no trip is open.
+     *
+     * Args:
+     *     sample: The reading.
+     */
+    suspend fun record(sample: BikeSample) = withContext(io) {
+        val w = writer ?: return@withContext
+        w.append(sample)
+        flush(w, sample.tMs)
+    }
+
+    private fun flush(w: RawRideWriter, atMs: Long) {
+        val sync = atMs - lastSyncMs >= SYNC_EVERY_MS
+        if (sync) lastSyncMs = atMs
         w.flush(sync)
     }
 

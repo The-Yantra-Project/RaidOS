@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -26,6 +27,7 @@ import dev.yantra.raidos.feature.history.HistoryScreen
 import dev.yantra.raidos.feature.parking.ParkingScreen
 import dev.yantra.raidos.feature.ride.RideScreen
 import dev.yantra.raidos.feature.settings.SettingsScreen
+import dev.yantra.raidos.service.ride.RideService
 
 private object Routes {
     const val RIDE = "ride"
@@ -46,6 +48,7 @@ private val tabs = listOf(
 @Composable
 fun RaidOsNavHost() {
     val nav = rememberNavController()
+    val context = LocalContext.current
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: Routes.RIDE
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
@@ -55,7 +58,9 @@ fun RaidOsNavHost() {
             composable(Routes.RIDE) { RideScreen(content) }
             composable(Routes.HISTORY) { HistoryScreen(content) }
             composable(Routes.GARAGE) { GarageScreen(content) }
-            composable(Routes.SETTINGS) { SettingsScreen(content) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(onBikePaired = { RideService.connect(context) }, modifier = content)
+            }
             composable(Routes.PARKING) { ParkingScreen(Modifier.statusBarsPadding()) }
         }
         if (tabs.any { it.key == route }) {

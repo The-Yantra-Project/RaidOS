@@ -9,6 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import dev.yantra.raidos.bike.link.BikeLink
+import dev.yantra.raidos.bike.link.BikePairing
+import dev.yantra.raidos.bike.link.LinkState
+import dev.yantra.raidos.bike.link.TimedFrame
+import dev.yantra.raidos.bike.protocol.BikeFrame
 import dev.yantra.raidos.core.location.FusedLocationSource
 import dev.yantra.raidos.core.location.SamplingProfile
 import dev.yantra.raidos.core.location.toGpsSample
@@ -25,14 +30,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/** What the bike link reports to the ride service. */
-enum class BikeEvent { LinkUp, LinkDown, EngineOn, EngineOff }
-
 /**
- * Foreground service that runs while a trip may be in progress.
+ * Foreground service that holds the bike link and records trips.
  *
- * It feeds bike events into [TripMachine], records GPS while a trip is open, ends the trip when the
- * grace window expires, and stops itself once nothing is pending. The trip state is saved after
+ * It connects to the paired bike, turns link and engine changes into [TripEvent]s for
+ * [TripMachine], records GPS and bike readings while a trip is open, and ends the trip when the
+ * grace window expires. It stops once no trip is open and the bike is out of reach; Android starts
+ * it again through [BikePresenceService] when the bike comes back. The trip state is saved after
  * every event, so a restart after Android kills the process resumes the same trip.
  */
 class RideService : LifecycleService() {
@@ -40,8 +44,12 @@ class RideService : LifecycleService() {
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private val recorder by lazy { DataLayer(applicationContext).rideRecorder }
     private val location by lazy { FusedLocationSource(this) }
+    private val link by lazy { BikeLink(this) }
     private val events = Channel<TripEvent>(Channel.UNLIMITED)
     private var state: TripState = TripState.Idle
+    private var linkReady = false
+    private var engineOn: Boolean? = null
+    private val lastValues = HashMap<Int, Int>()
     private var gps: Job? = null
     private var tick: Job? = null
     private var lastStartId = 0
@@ -54,6 +62,8 @@ class RideService : LifecycleService() {
                 recorder.resume()
                 startGps()
             }
+            launch { link.state.collect(::onLink) }
+            launch { link.frames.collect(::onFrame) }
             for (event in events) apply(event)
         }
     }
@@ -61,22 +71,50 @@ class RideService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         lastStartId = startId
-        if (!location.hasPermission()) {
-            stopSelf()
+        val address = BikePairing.address(this)
+        if (address == null || !link.hasPermission()) {
+            stopSelf(startId)
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        val now = System.currentTimeMillis()
-        val event =
-            when (intent?.action?.let { a -> BikeEvent.entries.firstOrNull { it.name == a } }) {
-                BikeEvent.LinkUp -> TripEvent.LinkUp(now)
-                BikeEvent.LinkDown -> TripEvent.LinkDown(now)
-                BikeEvent.EngineOn -> TripEvent.EngineOn(now)
-                BikeEvent.EngineOff -> TripEvent.EngineOff(now)
-                null -> TripEvent.Tick(now) // restarted by Android: re-check a pending grace window
-            }
-        events.trySend(event)
+        val bike = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        try {
+            startForeground(NOTIFICATION_ID, notification(), bike or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (_: SecurityException) {
+            // No location access from the background: keep the bike link, record without GPS.
+            startForeground(NOTIFICATION_ID, notification(), bike)
+        }
+        if (intent?.action == ACTION_BIKE_GONE) {
+            if (state == TripState.Idle && !linkReady) stop()
+        } else {
+            link.connect(address)
+            // After a restart, re-check a pending grace window.
+            events.trySend(TripEvent.Tick(System.currentTimeMillis()))
+        }
         return START_STICKY
+    }
+
+    private suspend fun onLink(s: LinkState) {
+        val now = System.currentTimeMillis()
+        if (s == LinkState.Ready && !linkReady) events.send(TripEvent.LinkUp(now))
+        if (s != LinkState.Ready && linkReady) {
+            engineOn = null
+            events.send(TripEvent.LinkDown(now))
+        }
+        linkReady = s == LinkState.Ready
+        if (s == LinkState.Waiting && state == TripState.Idle) stop()
+    }
+
+    private suspend fun onFrame(f: TimedFrame) {
+        val frame = f.frame
+        if (frame is BikeFrame.Ride && engineOn != frame.rpm > 0) {
+            engineOn = frame.rpm > 0
+            events.send(if (frame.rpm > 0) TripEvent.EngineOn(f.atMs) else TripEvent.EngineOff(f.atMs))
+        }
+        if (!state.inTrip()) return
+        // Frames repeat several times a second; only changes are worth storing.
+        frame.samples(f.atMs).filter {
+            lastValues.put(it.channelId, it.value) != it.value
+        }.forEach { recorder.record(it) }
     }
 
     private suspend fun apply(event: TripEvent) {
@@ -86,6 +124,7 @@ class RideService : LifecycleService() {
         for (effect in transition.effects) {
             when (effect) {
                 is TripEffect.Started -> {
+                    lastValues.clear()
                     recorder.start(effect.startMs)
                     startGps()
                 }
@@ -104,12 +143,17 @@ class RideService : LifecycleService() {
                     events.send(TripEvent.Tick(System.currentTimeMillis()))
                 }
         }
-        // Only stops if no newer start arrived meanwhile, so a queued event is never dropped.
-        if (state == TripState.Idle) stopSelf(lastStartId)
+        if (state == TripState.Idle && link.state.value == LinkState.Waiting) stop()
+    }
+
+    // Only stops if no newer start arrived meanwhile, so a queued request is never dropped.
+    private fun stop() {
+        link.disconnect()
+        stopSelf(lastStartId)
     }
 
     private fun startGps() {
-        if (gps?.isActive == true) return
+        if (gps?.isActive == true || !location.hasPermission()) return
         gps =
             lifecycleScope.launch {
                 // A revoked permission closes the flow; the trip still ends normally, just without a track.
@@ -123,7 +167,7 @@ class RideService : LifecycleService() {
     private fun notification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Ride recording", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, "Bike link and ride recording", NotificationManager.IMPORTANCE_LOW),
         )
         val open =
             packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -131,9 +175,9 @@ class RideService : LifecycleService() {
             }
         return Notification
             .Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("RaidOS")
-            .setContentText("Recording your ride")
+            .setContentText("Bike link active")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -147,17 +191,31 @@ class RideService : LifecycleService() {
         private const val KEY_STATE = "trip_state"
         private const val CHANNEL = "ride"
         private const val NOTIFICATION_ID = 1
+        private const val ACTION_CONNECT = "dev.yantra.raidos.CONNECT"
+        private const val ACTION_BIKE_GONE = "dev.yantra.raidos.BIKE_GONE"
 
         /**
-         * Reports a bike event to the ride service, starting it if needed.
+         * Starts the service and connects to the paired bike; does nothing before pairing.
          *
          * Args:
-         *     context: Any context. Starting a location service from the background needs an
-         *         exemption, such as a companion-device presence callback.
-         *     event: What happened.
+         *     context: Any context. From the background this needs the bike's companion
+         *         association, which exempts the start.
          */
-        fun report(context: Context, event: BikeEvent) {
-            context.startForegroundService(Intent(context, RideService::class.java).setAction(event.name))
+        fun connect(context: Context) = start(context, ACTION_CONNECT)
+
+        /**
+         * Tells the service the bike left range; it stops if no trip is open.
+         *
+         * Args:
+         *     context: Any context.
+         */
+        fun bikeGone(context: Context) = start(context, ACTION_BIKE_GONE)
+
+        // Android kills an app whose foreground service stops before startForeground, so the checks
+        // that make onStartCommand give up are repeated here.
+        private fun start(context: Context, action: String) {
+            if (BikePairing.address(context) == null || !BikeLink(context).hasPermission()) return
+            context.startForegroundService(Intent(context, RideService::class.java).setAction(action))
         }
     }
 }
