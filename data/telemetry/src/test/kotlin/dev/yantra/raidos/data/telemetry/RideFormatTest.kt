@@ -105,4 +105,37 @@ class RideFormatTest {
         val wrongMagic = File(dir, "bad.rdr").apply { writeBytes(byteArrayOf(9, 9, 9, 9, 1)) }
         assertFailsWith<CorruptRideException> { RawRideFormat.read(wrongMagic) }
     }
+
+    @Test
+    fun `zero-filled tail after a crash is cut without a copy`() {
+        val ride = sampleRide(seconds = 5)
+        val file = File(dir, "zeros.rdr")
+        writeRaw(file, ride)
+        file.appendBytes(ByteArray(100))
+        assertEquals(ride, RawRideFormat.read(file))
+        RawRideWriter(file).close()
+        assertEquals(ride, RawRideFormat.read(file))
+        assertTrue(!File(dir, "zeros.rdr.corrupt").exists())
+    }
+
+    @Test
+    fun `damage mid-file keeps a full copy and the records before it`() {
+        val ride = sampleRide(seconds = 10)
+        val file = File(dir, "damaged.rdr")
+        writeRaw(file, ride)
+        val damagedLength = file.length()
+        RandomAccessFile(file, "rw").use {
+            it.seek(4L + 3 * RawRideFormat.GPS_BYTES)
+            it.write(0x7F)
+        }
+        assertFailsWith<CorruptRideException> { RawRideFormat.read(file) }
+
+        val extra = GpsSample(42, 1, 2, 3, 4, 5, 6)
+        RawRideWriter(file).use { it.append(extra) }
+
+        assertEquals(damagedLength, File(dir, "damaged.rdr.corrupt").length())
+        val read = RawRideFormat.read(file)
+        assertEquals(ride.gps.take(3) + extra, read.gps)
+        assertEquals(emptyList(), read.bike)
+    }
 }

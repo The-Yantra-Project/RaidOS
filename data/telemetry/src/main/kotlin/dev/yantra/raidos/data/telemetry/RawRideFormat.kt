@@ -18,7 +18,8 @@ import java.io.RandomAccessFile
  *
  * Layout: the 4-byte magic `RDR1`, then fixed-width records. GPS records are a `0x01` tag and 26
  * bytes; bike records are a `0x02` tag and 14 bytes. Fixed widths mean a crash can only leave a torn
- * final record, which the writer cuts off before appending and the reader skips.
+ * final record or a zero-filled tail, which the writer cuts off before appending and the reader
+ * skips. Any other bad byte is damage: the reader rejects the file and the writer keeps a copy.
  */
 internal object RawRideFormat {
     val MAGIC = byteArrayOf('R'.code.toByte(), 'D'.code.toByte(), 'R'.code.toByte(), '1'.code.toByte())
@@ -26,6 +27,7 @@ internal object RawRideFormat {
     const val TAG_BIKE = 0x02
     const val GPS_BYTES = 1 + 8 + 4 + 4 + 4 + 2 + 2 + 2
     const val BIKE_BYTES = 1 + 8 + 2 + 4
+    const val CORRUPT_SUFFIX = ".corrupt"
 
     /**
      * Reads every complete record.
@@ -37,7 +39,8 @@ internal object RawRideFormat {
      *     The samples, in file order.
      *
      * Raises:
-     *     CorruptRideException: The header is wrong or a record has an unknown tag.
+     *     CorruptRideException: The header is wrong or a record has an unknown tag that is not the
+     *         start of a zero-filled tail.
      */
     fun read(file: File): RideSamples {
         val gps = ArrayList<GpsSample>()
@@ -52,11 +55,12 @@ internal object RawRideFormat {
             if (!magic.contentEquals(MAGIC)) throw CorruptRideException("not a raw ride file: ${file.name}")
             while (true) {
                 try {
-                    when (val tag = input.read()) {
+                    when (input.read()) {
                         -1 -> break
                         TAG_GPS -> gps += readGps(input)
                         TAG_BIKE -> bike += readBike(input)
-                        else -> throw CorruptRideException("unknown record tag $tag in ${file.name}")
+                        0 -> if (restIsZero { input.read(it) }) break else throw damaged(file)
+                        else -> throw damaged(file)
                     }
                 } catch (_: EOFException) {
                     break
@@ -67,31 +71,51 @@ internal object RawRideFormat {
     }
 
     /**
-     * Finds the length of the file up to the last complete record.
+     * Finds where the good records of a raw file end.
      *
      * Args:
      *     file: A raw ride file.
      *
      * Returns:
-     *     Byte offset after the last complete record, or 0 if even the header is incomplete.
+     *     The byte offset after the last complete record (0 if the header is incomplete or wrong),
+     *     and whether the bytes after it are damage rather than crash debris.
      */
-    fun validLength(file: File): Long {
+    fun scan(file: File): RawScan {
         RandomAccessFile(file, "r").use { raf ->
             val len = raf.length()
-            if (len < MAGIC.size) return 0
+            if (len < MAGIC.size) return RawScan(0, corrupt = false)
+            val magic = ByteArray(MAGIC.size).also(raf::readFully)
+            if (!magic.contentEquals(MAGIC)) return RawScan(0, corrupt = true)
             var pos = MAGIC.size.toLong()
             while (pos < len) {
                 raf.seek(pos)
                 val size =
                     when (raf.read()) {
                         TAG_GPS -> GPS_BYTES
+
                         TAG_BIKE -> BIKE_BYTES
-                        else -> return pos
+
+                        else -> {
+                            raf.seek(pos)
+                            return RawScan(pos, corrupt = !restIsZero { raf.read(it) })
+                        }
                     }
-                if (pos + size > len) return pos
+                if (pos + size > len) return RawScan(pos, corrupt = false)
                 pos += size
             }
-            return pos
+            return RawScan(pos, corrupt = false)
+        }
+    }
+
+    private fun damaged(file: File) = CorruptRideException("damaged raw ride file: ${file.name}")
+
+    // A crash can leave a zero-filled tail; any other byte after the last good record is damage.
+    private inline fun restIsZero(read: (ByteArray) -> Int): Boolean {
+        val buf = ByteArray(8 * 1024)
+        while (true) {
+            val n = read(buf)
+            if (n < 0) return true
+            for (i in 0 until n) if (buf[i] != 0.toByte()) return false
         }
     }
 
@@ -109,11 +133,16 @@ internal object RawRideFormat {
         BikeSample(tMs = input.readLong(), channelId = input.readUnsignedShort(), value = input.readInt())
 }
 
+/** Result of [RawRideFormat.scan]. */
+internal data class RawScan(val validLength: Long, val corrupt: Boolean)
+
 /**
  * Appends samples to a raw ride file.
  *
  * Opening an existing file first cuts off any torn record left by a crash, so a resumed trip keeps
- * appending to a valid file. Samples are buffered; call [flush] regularly.
+ * appending to a valid file. If the file is damaged instead, a full copy is kept next to it as
+ * `<name>.corrupt` before the good records are kept and appending resumes. Samples are buffered;
+ * call [flush] regularly.
  *
  * Args:
  *     file: The raw ride file; created if missing.
@@ -124,7 +153,9 @@ class RawRideWriter internal constructor(file: File) : Closeable {
 
     init {
         file.parentFile?.mkdirs()
-        val valid = if (file.exists()) RawRideFormat.validLength(file) else 0L
+        val scan = if (file.exists()) RawRideFormat.scan(file) else RawScan(0, corrupt = false)
+        val valid = scan.validLength
+        if (scan.corrupt) file.copyTo(File(file.path + RawRideFormat.CORRUPT_SUFFIX), overwrite = true)
         if (file.exists() && valid != file.length()) {
             RandomAccessFile(file, "rw").use { it.setLength(valid) }
         }

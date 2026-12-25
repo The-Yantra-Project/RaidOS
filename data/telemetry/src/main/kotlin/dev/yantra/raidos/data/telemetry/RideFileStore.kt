@@ -58,17 +58,29 @@ class RideFileStore(private val dir: File, private val nowMs: () -> Long = Syste
      * Compacts one ride from raw to packed.
      *
      * The packed file is written to a temporary name, synced and renamed before the raw file is
-     * deleted, so the ride is never without a complete copy.
+     * deleted, so the ride is never without a complete copy. A raw file left next to a packed one
+     * is deleted only if the packed copy decodes; otherwise the packed copy is rebuilt from it.
      *
      * Returns:
      *     True if the ride was compacted, false if it was not raw.
+     *
+     * Raises:
+     *     CorruptRideException: The raw file is damaged.
      */
     fun compact(rideId: String): Boolean {
         val raw = rawFile(rideId)
         val packed = packedFile(rideId)
         if (packed.exists()) {
-            raw.delete()
-            return false
+            val packedOk =
+                try {
+                    PackedRideFormat.decode(packed.readBytes())
+                    true
+                } catch (_: CorruptRideException) {
+                    false
+                }
+            if (packedOk) raw.delete()
+            if (packedOk || !raw.exists()) return false
+            packed.delete()
         }
         if (!raw.exists()) return false
         val bytes = PackedRideFormat.encode(RawRideFormat.read(raw))
@@ -89,7 +101,7 @@ class RideFileStore(private val dir: File, private val nowMs: () -> Long = Syste
      * Compacts every raw ride last written before the retention cut-off.
      *
      * A ride in progress is flushed every few seconds, so its file is always recent and never
-     * picked up here.
+     * picked up here. A damaged ride is skipped and stays raw, so the rest still get compacted.
      *
      * Args:
      *     retentionMs: How long rides stay raw.
@@ -104,7 +116,14 @@ class RideFileStore(private val dir: File, private val nowMs: () -> Long = Syste
             .listFiles { f -> f.name.endsWith(RAW_EXT) && f.lastModified() < cutoff }
             .orEmpty()
             .map { it.name.removeSuffix(RAW_EXT) }
-            .filter { isValidId(it) && compact(it) }
+            .filter { isValidId(it) && compactUnlessDamaged(it) }
+    }
+
+    // shortcut: a damaged ride is re-read and skipped on every daily run; quarantine it once rides have a repair screen.
+    private fun compactUnlessDamaged(rideId: String) = try {
+        compact(rideId)
+    } catch (_: CorruptRideException) {
+        false
     }
 
     /** Returns the packed file of a ride for upload, or null if it has not been compacted. */
@@ -128,6 +147,7 @@ class RideFileStore(private val dir: File, private val nowMs: () -> Long = Syste
     /** Deletes every file of a ride. */
     fun delete(rideId: String) {
         rawFile(rideId).delete()
+        File(rawFile(rideId).path + RawRideFormat.CORRUPT_SUFFIX).delete()
         packedFile(rideId).delete()
     }
 

@@ -119,4 +119,34 @@ class RideFileStoreTest {
         store.delete("c")
         assertEquals(RideSamples.Empty, cache.get("c"))
     }
+
+    @Test
+    fun `one damaged ride does not stop the others from compacting`() {
+        val good = sampleRide(seconds = 30, seed = 1)
+        record("good", good, now - 9 * DAY)
+        record("bad", sampleRide(seconds = 30, seed = 2), now - 9 * DAY)
+        val bad = File(dir, "bad.rdr")
+        java.io.RandomAccessFile(bad, "rw").use {
+            it.seek(4)
+            it.write(0x7F)
+        }
+        bad.setLastModified(now - 9 * DAY)
+
+        assertEquals(listOf("good"), store.compactOlderThan())
+
+        assertEquals(good, store.read("good"))
+        assertEquals(RideStorage.Raw, store.storage("bad"))
+    }
+
+    @Test
+    fun `damaged packed copy is rebuilt from the raw file`() {
+        val ride = sampleRide(seconds = 30)
+        record("r", ride, now - 30 * DAY)
+        File(dir, "r.rdz").writeBytes(byteArrayOf(1, 2, 3))
+
+        assertTrue(store.compact("r"))
+
+        assertFalse(File(dir, "r.rdr").exists())
+        assertEquals(ride, store.read("r"))
+    }
 }
