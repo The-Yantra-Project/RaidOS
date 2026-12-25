@@ -12,6 +12,8 @@ dependencies {
     implementation(project(":data:telemetry"))
     implementation(project(":data:sync"))
     implementation(project(":domain:trip"))
+    api(project(":domain:garage"))
+    implementation(libs.androidx.work.runtime)
     api(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.robolectric)

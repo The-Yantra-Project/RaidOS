@@ -53,7 +53,9 @@ import kotlinx.coroutines.launch
 class RideService : LifecycleService() {
     private val machine = TripMachine()
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
-    private val recorder by lazy { DataLayer(applicationContext).rideRecorder }
+    private val data by lazy { DataLayer(applicationContext) }
+    private val recorder by lazy { data.rideRecorder }
+    private val garage by lazy { data.garage }
     private val location by lazy { FusedLocationSource(this) }
     private val link by lazy { BikeLink(this) }
     private val events = Channel<TripEvent>(Channel.UNLIMITED)
@@ -125,6 +127,7 @@ class RideService : LifecycleService() {
 
     private suspend fun onFrame(f: TimedFrame) {
         val frame = f.frame
+        if (frame is BikeFrame.Ride && frame.odometerTenthKm > 0) garage.setBikeOdometerKm(frame.odometerTenthKm / 10.0)
         if (frame is BikeFrame.Ride && engineOn != frame.rpm > 0) {
             engineOn = frame.rpm > 0
             events.send(if (frame.rpm > 0) TripEvent.EngineOn(f.atMs) else TripEvent.EngineOff(f.atMs))

@@ -3,7 +3,6 @@ package dev.yantra.raidos.data.repo
 import android.content.Context
 import dev.yantra.raidos.core.model.LatLng
 import dev.yantra.raidos.core.model.ParkingSpot
-import dev.yantra.raidos.core.model.SyncMeta
 import dev.yantra.raidos.core.model.Trip
 import dev.yantra.raidos.data.db.EmergencyContactEntity
 import dev.yantra.raidos.data.db.ParkingSpotEntity
@@ -27,8 +26,6 @@ import kotlinx.coroutines.flow.map
  *     route: Empty when the ride had no GPS fixes.
  */
 data class RideOnMap(val trip: Trip, val route: List<LatLng>)
-
-private fun SyncColumns.toMeta() = SyncMeta(id, updatedAtMs, deviceId, deleted)
 
 /**
  * Entry point to storage. Everything opens lazily, so creating this costs nothing at app start.
@@ -56,7 +53,7 @@ class DataLayer(private val context: Context) {
     fun finishedRides(): Flow<List<RideOnMap>> = database.trips().observeAll().map { all ->
         all.filter { it.endMs != null }.map {
             RideOnMap(
-                Trip(it.sync.toMeta(), it.startMs, it.endMs, it.distanceM, it.idleMs, it.topSpeedKmh),
+                Trip(it.sync.meta(), it.startMs, it.endMs, it.distanceM, it.idleMs, it.topSpeedKmh),
                 it.route?.let(RouteLine::decode).orEmpty(),
             )
         }
@@ -64,7 +61,7 @@ class DataLayer(private val context: Context) {
 
     /** The latest parking spot, or null before the first one. */
     fun latestParking(): Flow<ParkingSpot?> = database.parking().observeLatest().map { e ->
-        e?.let { ParkingSpot(it.sync.toMeta(), LatLng(it.lat, it.lng), it.accuracyM, it.savedAtMs, it.note) }
+        e?.let { ParkingSpot(it.sync.meta(), LatLng(it.lat, it.lng), it.accuracyM, it.savedAtMs, it.note) }
     }
 
     /**
@@ -112,6 +109,14 @@ class DataLayer(private val context: Context) {
         }
     }
 
-    /** Schedules background upkeep (daily ride compaction); safe to call on every start. */
-    fun scheduleMaintenance() = CompactRidesWorker.schedule(context)
+    /** Fuel log, service, expenses and documents. */
+    val garage: GarageStore by lazy {
+        GarageStore(database.garage(), context.getSharedPreferences("garage", Context.MODE_PRIVATE), { deviceId })
+    }
+
+    /** Schedules background upkeep (ride compaction, garage reminders); safe to call on every start. */
+    fun scheduleMaintenance() {
+        CompactRidesWorker.schedule(context)
+        GarageReminderWorker.schedule(context)
+    }
 }

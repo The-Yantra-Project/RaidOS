@@ -1,0 +1,186 @@
+package dev.yantra.raidos.data.repo
+
+import android.content.SharedPreferences
+import dev.yantra.raidos.core.model.DocumentKind
+import dev.yantra.raidos.core.model.Expense
+import dev.yantra.raidos.core.model.ExpenseCategory
+import dev.yantra.raidos.core.model.FuelEntry
+import dev.yantra.raidos.core.model.ServiceKind
+import dev.yantra.raidos.core.model.ServiceRecord
+import dev.yantra.raidos.core.model.SyncMeta
+import dev.yantra.raidos.core.model.VehicleDocument
+import dev.yantra.raidos.data.db.ExpenseEntity
+import dev.yantra.raidos.data.db.FuelEntryEntity
+import dev.yantra.raidos.data.db.GarageDao
+import dev.yantra.raidos.data.db.ServiceRecordEntity
+import dev.yantra.raidos.data.db.SyncColumns
+import dev.yantra.raidos.data.db.VehicleDocumentEntity
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+
+private const val KEY_BIKE_ODOMETER = "bike_odometer_km"
+
+/**
+ * Fuel log, service visits, expenses and documents.
+ *
+ * Args:
+ *     dao: The garage tables.
+ *     prefs: Holds the bike's last odometer reading.
+ *     deviceId: This phone's sync id.
+ */
+class GarageStore internal constructor(
+    private val dao: GarageDao,
+    private val prefs: SharedPreferences,
+    private val deviceId: () -> String,
+) {
+    /** Fill-ups, newest first. */
+    val fuel: Flow<List<FuelEntry>> = dao.observeFuel().map { l ->
+        l.map { FuelEntry(it.sync.meta(), it.atMs, it.litres, it.costPaise, it.odometerKm, it.odometerFromBike) }
+    }
+
+    /** Service visits, newest first. */
+    val services: Flow<List<ServiceRecord>> = dao.observeService().map { l ->
+        l.map {
+            ServiceRecord(
+                it.sync.meta(),
+                it.atMs,
+                it.kind,
+                it.odometerKm,
+                it.costPaise,
+                it.notes,
+                it.nextDueKm,
+                it.nextDueMs,
+            )
+        }
+    }
+
+    /** Other expenses, newest first. */
+    val expenses: Flow<List<Expense>> = dao.observeExpenses().map { l ->
+        l.map { Expense(it.sync.meta(), it.atMs, it.category, it.amountPaise, it.note) }
+    }
+
+    /** Documents, soonest expiry first. */
+    val documents: Flow<List<VehicleDocument>> = dao.observeDocuments().map { l ->
+        l.map { VehicleDocument(it.sync.meta(), it.kind, it.expiresOn, it.number) }
+    }
+
+    /** Best guess of the odometer: the highest of the bike's last reading and every logged one. */
+    val odometerKm: Flow<Double> = dao.observeOdometerKm().combine(bikeOdometerFlow()) { logged, bike ->
+        maxOf(logged ?: 0.0, bike ?: 0.0)
+    }
+
+    /** The odometer the bike last reported, or null if it never did. */
+    fun bikeOdometerKm(): Double? = prefs.getFloat(KEY_BIKE_ODOMETER, -1f).takeIf { it >= 0 }?.toDouble()
+
+    /**
+     * Remembers the bike's odometer, from the bike's own frames.
+     *
+     * Args:
+     *     km: The reading.
+     */
+    fun setBikeOdometerKm(km: Double) {
+        if (km.toFloat() !=
+            prefs.getFloat(KEY_BIKE_ODOMETER, -1f)
+        ) {
+            prefs.edit().putFloat(KEY_BIKE_ODOMETER, km.toFloat()).apply()
+        }
+    }
+
+    /**
+     * Logs a fill-up.
+     *
+     * Args:
+     *     litres: Fuel added.
+     *     costPaise: Amount paid.
+     *     odometerKm: Odometer at the pump.
+     *     fromBike: Whether [odometerKm] came from the bike rather than being typed.
+     */
+    suspend fun addFuel(litres: Double, costPaise: Long, odometerKm: Double, fromBike: Boolean) {
+        val now = System.currentTimeMillis()
+        dao.upsertFuel(FuelEntryEntity(newRow(now), now, litres, costPaise, odometerKm, fromBike))
+    }
+
+    /**
+     * Logs a service visit.
+     *
+     * Args:
+     *     kind: What the visit was.
+     *     odometerKm: Odometer at the visit.
+     *     costPaise: Amount paid.
+     *     atMs: Date of the visit.
+     *     nextDueKm: Next service odometer, if the centre wrote one.
+     */
+    suspend fun addService(kind: ServiceKind, odometerKm: Double, costPaise: Long, atMs: Long, nextDueKm: Double?) {
+        dao.upsertService(
+            ServiceRecordEntity(
+                newRow(System.currentTimeMillis()),
+                atMs,
+                kind,
+                odometerKm,
+                costPaise,
+                nextDueKm = nextDueKm,
+            ),
+        )
+    }
+
+    /**
+     * Logs an expense.
+     *
+     * Args:
+     *     category: What it was for.
+     *     amountPaise: Amount paid.
+     *     note: Free text, if any.
+     */
+    suspend fun addExpense(category: ExpenseCategory, amountPaise: Long, note: String?) {
+        val now = System.currentTimeMillis()
+        dao.upsertExpense(ExpenseEntity(newRow(now), now, category, amountPaise, note?.takeIf { it.isNotBlank() }))
+    }
+
+    /**
+     * Sets when a document expires; each kind has one entry, so this replaces the old date.
+     *
+     * Args:
+     *     kind: Which document.
+     *     expiresOn: Its last valid day.
+     */
+    suspend fun setDocument(kind: DocumentKind, expiresOn: LocalDate) {
+        dao.upsertDocument(
+            VehicleDocumentEntity(
+                SyncColumns("doc:${kind.name}", System.currentTimeMillis(), deviceId()),
+                kind,
+                expiresOn,
+            ),
+        )
+    }
+
+    /** Deletes a fill-up. */
+    suspend fun deleteFuel(id: String) = dao.deleteFuel(id, System.currentTimeMillis(), deviceId())
+
+    /** Deletes a service visit. */
+    suspend fun deleteService(id: String) = dao.deleteService(id, System.currentTimeMillis(), deviceId())
+
+    /** Deletes an expense. */
+    suspend fun deleteExpense(id: String) = dao.deleteExpense(id, System.currentTimeMillis(), deviceId())
+
+    private fun newRow(now: Long) = SyncColumns(UUID.randomUUID().toString(), now, deviceId())
+
+    private fun bikeOdometerFlow(): Flow<Double?> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key ==
+                KEY_BIKE_ODOMETER
+            ) {
+                trySend(bikeOdometerKm())
+            }
+        }
+        trySend(bikeOdometerKm())
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+}
+
+internal fun SyncColumns.meta() = SyncMeta(id, updatedAtMs, deviceId, deleted)

@@ -59,7 +59,7 @@ fun RaidOsNavHost() {
         NavHost(nav, startDestination = Routes.RIDE) {
             composable(Routes.RIDE) { RideScreen(onParking = { nav.navigate(Routes.PARKING) }, modifier = content) }
             composable(Routes.HISTORY) { HistoryScreen(data, graph.map, content) }
-            composable(Routes.GARAGE) { GarageScreen(content) }
+            composable(Routes.GARAGE) { GarageScreen(data, content) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)
             }
