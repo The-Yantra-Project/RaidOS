@@ -28,6 +28,11 @@ object RaidIcons {
         )
     }
 
+    val Bell: ImageVector by lazy {
+        stroke("Alerts", "M6 16V11a6 6 0 0 1 12 0v5l2 2H4z", "M10 20a2 2 0 0 0 4 0")
+    }
+    val Back: ImageVector by lazy { stroke("Back", "M15 5l-7 7 7 7") }
+
     private fun stroke(name: String, vararg paths: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             paths.forEach { d ->

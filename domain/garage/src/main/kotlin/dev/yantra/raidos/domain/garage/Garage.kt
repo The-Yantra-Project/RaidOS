@@ -49,56 +49,52 @@ fun fuelEconomy(fills: List<FuelEntry>): FuelEconomy {
     )
 }
 
-/** First service after delivery; TVS lists it at 750–1,000 km or 30 days. */
-const val FIRST_SERVICE_KM = 1_000.0
-const val FIRST_SERVICE_DAYS = 30L
-
-/** Later services; Raider 125 periodic service every 3,000 km or 120 days, whichever first. */
-// shortcut: intervals from TVS's published Raider 125 schedule; check them against the owner's manual.
-const val SERVICE_EVERY_KM = 3_000.0
-const val SERVICE_EVERY_DAYS = 120L
-
 /**
  * When the next service is due.
  *
  * Attributes:
+ *     slot: Which service in the TVS schedule it is.
  *     dueKm: Odometer reading it is due at.
- *     dueOn: Date it is due by, or null when no service is logged yet.
+ *     dueOn: Date it is due by, or null when neither the date of sale nor a past service is known.
  */
-data class ServiceDue(val dueKm: Double, val dueOn: LocalDate?)
+data class ServiceDue(val slot: ServiceSlot, val dueKm: Double, val dueOn: LocalDate?)
+
+/** A service done up to this many km early still counts for its slot. */
+private const val EARLY_KM = 1_000
 
 /**
- * Next service from the log: the last scheduled visit's own "next due" if the centre wrote one,
- * else the TVS interval from that visit.
+ * Next service from the TVS schedule and the log.
+ *
+ * The next slot is the first one due after the last scheduled visit (or, with none logged, after
+ * the current odometer, assuming earlier services were done). A "next due" written on the last
+ * bill wins over the schedule.
  *
  * Args:
  *     records: Service visits in any order.
- *     odometerKm: Current odometer, used when no scheduled visit is logged.
+ *     odometerKm: Current odometer.
+ *     soldOn: Date of sale, if known; the schedule's dates count from it.
  *     zone: Time zone for dates.
  *
  * Returns:
  *     When the next service is due.
  */
-fun nextService(records: List<ServiceRecord>, odometerKm: Double, zone: ZoneId = ZoneId.systemDefault()): ServiceDue {
-    val last =
-        records.filter { it.kind == ServiceKind.Scheduled }.maxByOrNull { it.atMs }
-            ?: return ServiceDue(
-                dueKm = if (odometerKm <
-                    FIRST_SERVICE_KM
-                ) {
-                    FIRST_SERVICE_KM
-                } else {
-                    (odometerKm / SERVICE_EVERY_KM + 1).toInt() *
-                        SERVICE_EVERY_KM
-                },
-                dueOn = null,
-            )
-    val on = Instant.ofEpochMilli(last.atMs).atZone(zone).toLocalDate()
+fun nextService(
+    records: List<ServiceRecord>,
+    odometerKm: Double,
+    soldOn: LocalDate? = null,
+    zone: ZoneId = ZoneId.systemDefault(),
+): ServiceDue {
+    val last = records.filter { it.kind == ServiceKind.Scheduled }.maxByOrNull { it.atMs }
+    val after = last?.let { it.odometerKm + EARLY_KM } ?: odometerKm
+    val slot = generateSequence(1) { it + 1 }.map(::serviceSlot).first { it.dueKm > after }
+    val lastOn = last?.let { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate() }
+    val gap = if (slot.number == 1) slot.afterSale else slot.afterSale.minus(serviceSlot(slot.number - 1).afterSale)
     return ServiceDue(
-        dueKm = last.nextDueKm ?: (last.odometerKm + SERVICE_EVERY_KM),
-        dueOn =
-            last.nextDueMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-                ?: on.plusDays(SERVICE_EVERY_DAYS),
+        slot = slot,
+        dueKm = last?.nextDueKm ?: slot.dueKm.toDouble(),
+        dueOn = last?.nextDueMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+            ?: soldOn?.plus(slot.afterSale)
+            ?: lastOn?.plus(gap),
     )
 }
 

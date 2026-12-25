@@ -42,13 +42,39 @@ class GarageTest {
     }
 
     @Test
-    fun `next service uses the centre's date, else the interval, else the odometer`() {
-        val visit = ServiceRecord(meta("s"), ms(today.minusDays(10)), ServiceKind.Scheduled, 4_000.0, 90_000)
-        assertEquals(ServiceDue(7_000.0, today.plusDays(110)), nextService(listOf(visit), 4_100.0, utc))
-        val written = visit.copy(nextDueKm = 6_500.0, nextDueMs = ms(today.plusDays(60)))
-        assertEquals(ServiceDue(6_500.0, today.plusDays(60)), nextService(listOf(written), 4_100.0, utc))
-        assertEquals(ServiceDue(1_000.0, null), nextService(emptyList(), 400.0, utc))
-        assertEquals(ServiceDue(6_000.0, null), nextService(emptyList(), 4_100.0, utc))
+    fun `next service follows the TVS schedule, the bill and the date of sale`() {
+        val visit = ServiceRecord(meta("s"), ms(today.minusDays(10)), ServiceKind.Scheduled, 12_100.0, 90_000)
+        assertEquals(
+            ServiceDue(serviceSlot(4), 18_000.0, today.minusDays(10).plusMonths(6)),
+            nextService(listOf(visit), 12_300.0, zone = utc),
+        )
+        val early = visit.copy(odometerKm = 5_500.0)
+        assertEquals(3, nextService(listOf(early), 5_600.0, zone = utc).slot.number)
+        val written = visit.copy(nextDueKm = 17_500.0, nextDueMs = ms(today.plusDays(60)))
+        assertEquals(
+            ServiceDue(serviceSlot(4), 17_500.0, today.plusDays(60)),
+            nextService(listOf(written), 12_300.0, zone = utc),
+        )
+        assertEquals(
+            ServiceDue(serviceSlot(1), 1_000.0, today.plusDays(45)),
+            nextService(emptyList(), 400.0, soldOn = today, zone = utc),
+        )
+        assertEquals(ServiceDue(serviceSlot(3), 12_000.0, null), nextService(emptyList(), 7_000.0, zone = utc))
+    }
+
+    @Test
+    fun `checklists match the manual's table`() {
+        val first = checklist(1).associate { it.item to it.action }
+        assertEquals("Replace", first["Engine oil"])
+        assertEquals("Inspect", first["Spark plug"])
+        assertNull(first["Air filter"])
+        val third = checklist(3).associate { it.item to it.action }
+        assertEquals("Replace", third["Air filter"])
+        assertEquals("Lubricate", third["Throttle grip"])
+        assertNull(checklist(4).associate { it.item to it.action }["Air filter"])
+        assertEquals("Replace", checklist(5).associate { it.item to it.action }["Air filter"])
+        assertEquals("Replace", checklist(6).associate { it.item to it.action }["Front fork oil"])
+        assertEquals(30_000, serviceSlot(6).dueKm)
     }
 
     @Test
@@ -59,12 +85,21 @@ class GarageTest {
                 VehicleDocument(meta("ins"), DocumentKind.Insurance, today.minusDays(1)),
                 VehicleDocument(meta("rc"), DocumentKind.Registration, today.plusYears(5)),
             )
-        val r = reminders(docs, ServiceDue(7_000.0, today.plusDays(90)), odometerKm = 6_800.0, today = today)
+        val r =
+            reminders(
+                docs,
+                ServiceDue(serviceSlot(3), 7_000.0, today.plusDays(90)),
+                odometerKm = 6_800.0,
+                today = today,
+            )
         assertEquals(
             listOf("Insurance expired on 2026-12-24", "PUC certificate expires in 12 days", "Service due in 200 km"),
             r.map { it.text },
         )
         assertEquals(listOf(true, false, false), r.map { it.overdue })
-        assertEquals(emptyList(), reminders(emptyList(), ServiceDue(7_000.0, today.plusDays(90)), 3_000.0, today))
+        assertEquals(
+            emptyList(),
+            reminders(emptyList(), ServiceDue(serviceSlot(3), 7_000.0, today.plusDays(90)), 3_000.0, today),
+        )
     }
 }

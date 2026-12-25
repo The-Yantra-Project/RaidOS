@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 private const val KEY_BIKE_ODOMETER = "bike_odometer_km"
+private const val KEY_SOLD_ON = "sold_on"
 
 /**
  * Fuel log, service visits, expenses and documents.
@@ -74,6 +75,20 @@ class GarageStore internal constructor(
         maxOf(logged ?: 0.0, bike ?: 0.0)
     }
 
+    /** The bike's date of sale, which the TVS schedule's dates count from; null until set. */
+    val soldOn: Flow<LocalDate?> get() = prefFlow(KEY_SOLD_ON, ::soldOnNow)
+
+    /**
+     * Sets the bike's date of sale.
+     *
+     * Args:
+     *     date: The date on the invoice.
+     */
+    fun setSoldOn(date: LocalDate) = prefs.edit().putLong(KEY_SOLD_ON, date.toEpochDay()).apply()
+
+    private fun soldOnNow(): LocalDate? =
+        prefs.getLong(KEY_SOLD_ON, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
+
     /** The odometer the bike last reported, or null if it never did. */
     fun bikeOdometerKm(): Double? = prefs.getFloat(KEY_BIKE_ODOMETER, -1f).takeIf { it >= 0 }?.toDouble()
 
@@ -114,16 +129,28 @@ class GarageStore internal constructor(
      *     costPaise: Amount paid.
      *     atMs: Date of the visit.
      *     nextDueKm: Next service odometer, if the centre wrote one.
+     *     notes: Checklist items done, one per line, or other notes.
      */
-    suspend fun addService(kind: ServiceKind, odometerKm: Double, costPaise: Long, atMs: Long, nextDueKm: Double?) {
+    suspend fun addService(
+        kind: ServiceKind,
+        odometerKm: Double,
+        costPaise: Long,
+        atMs: Long,
+        nextDueKm: Double?,
+        notes: String? = null,
+    ) {
+        val row = newRow(System.currentTimeMillis())
         dao.upsertService(
             ServiceRecordEntity(
-                newRow(System.currentTimeMillis()),
+                row,
                 atMs,
                 kind,
                 odometerKm,
                 costPaise,
-                nextDueKm = nextDueKm,
+                notes?.takeIf {
+                    it.isNotBlank()
+                },
+                nextDueKm,
             ),
         )
     }
@@ -169,15 +196,11 @@ class GarageStore internal constructor(
 
     private fun newRow(now: Long) = SyncColumns(UUID.randomUUID().toString(), now, deviceId())
 
-    private fun bikeOdometerFlow(): Flow<Double?> = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key ==
-                KEY_BIKE_ODOMETER
-            ) {
-                trySend(bikeOdometerKm())
-            }
-        }
-        trySend(bikeOdometerKm())
+    private fun bikeOdometerFlow(): Flow<Double?> = prefFlow(KEY_BIKE_ODOMETER, ::bikeOdometerKm)
+
+    private fun <T> prefFlow(key: String, read: () -> T): Flow<T> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == key) trySend(read()) }
+        trySend(read())
         prefs.registerOnSharedPreferenceChangeListener(listener)
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }

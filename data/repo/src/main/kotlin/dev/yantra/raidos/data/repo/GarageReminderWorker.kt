@@ -30,7 +30,7 @@ class GarageReminderWorker(context: Context, params: WorkerParameters) : Corouti
         val due =
             reminders(
                 garage.documents.first(),
-                nextService(garage.services.first(), odometer),
+                nextService(garage.services.first(), odometer, garage.soldOn.first()),
                 odometer,
                 LocalDate.now(),
             )

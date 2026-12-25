@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -29,7 +28,7 @@ import androidx.compose.ui.unit.sp
 data class NavTab(val key: String, val label: String, val icon: ImageVector)
 
 /**
- * Pill-shaped bottom bar that floats over content.
+ * Pill-shaped bottom bar that floats over content, only as wide as its tabs.
  *
  * Inactive tabs show only their icon; the active tab shows icon and label.
  *
@@ -48,13 +47,12 @@ fun FloatingNavBar(
     val pill = RoundedCornerShape(32.dp)
     Row(
         modifier = modifier
-            .fillMaxWidth()
             .height(64.dp)
             .shadow(16.dp, pill)
             .background(RaidColors.SurfaceRaised, pill)
             .border(1.dp, RaidColors.Outline, pill)
             .padding(8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEach { tab ->

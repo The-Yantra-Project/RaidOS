@@ -23,6 +23,8 @@ import dev.yantra.raidos.core.designsystem.NavTab
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.RaidIcons
 import dev.yantra.raidos.feature.garage.GarageScreen
+import dev.yantra.raidos.feature.garage.ServiceScheduleScreen
+import dev.yantra.raidos.feature.garage.SpendingScreen
 import dev.yantra.raidos.feature.history.HistoryScreen
 import dev.yantra.raidos.feature.parking.ParkingScreen
 import dev.yantra.raidos.feature.ride.RideScreen
@@ -35,6 +37,8 @@ private object Routes {
     const val GARAGE = "garage"
     const val SETTINGS = "settings"
     const val PARKING = "parking"
+    const val SCHEDULE = "garage/schedule"
+    const val SPENDING = "garage/spending"
 }
 
 private val tabs = listOf(
@@ -59,7 +63,17 @@ fun RaidOsNavHost() {
         NavHost(nav, startDestination = Routes.RIDE) {
             composable(Routes.RIDE) { RideScreen(onParking = { nav.navigate(Routes.PARKING) }, modifier = content) }
             composable(Routes.HISTORY) { HistoryScreen(data, graph.map, content) }
-            composable(Routes.GARAGE) { GarageScreen(data, content) }
+            composable(Routes.GARAGE) {
+                GarageScreen(data, onSchedule = {
+                    nav.navigate(Routes.SCHEDULE)
+                }, onSpending = { nav.navigate(Routes.SPENDING) }, modifier = content)
+            }
+            composable(Routes.SCHEDULE) {
+                ServiceScheduleScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
+            }
+            composable(Routes.SPENDING) {
+                SpendingScreen(data, onBack = { nav.popBackStack() }, modifier = Modifier.statusBarsPadding())
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen(data = data, onBikePaired = { RideService.connect(context) }, modifier = content)
             }
