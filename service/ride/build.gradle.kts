@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":bridge:dnd"))
     implementation(project(":core:location"))
     implementation(project(":core:map"))
+    implementation(project(":nav:notify"))
     implementation(project(":domain:trip"))
     implementation(project(":data:repo"))
     implementation(libs.androidx.lifecycle.service)

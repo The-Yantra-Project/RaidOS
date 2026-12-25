@@ -22,7 +22,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.yantra.raidos.bike.link.BikePairing
+import dev.yantra.raidos.bridge.notifications.NotificationBridge
 import dev.yantra.raidos.core.designsystem.RaidColors
 
 private val pairPermissions = arrayOf(
@@ -32,7 +34,8 @@ private val pairPermissions = arrayOf(
 )
 
 /**
- * Settings screen. For now it only pairs the bike; the other sections come with the full design.
+ * Settings screen. For now it pairs the bike and grants notification access; the other sections
+ * come with the full design.
  *
  * Args:
  *     onBikePaired: Called after the bike is paired, to connect to it.
@@ -42,6 +45,11 @@ fun SettingsScreen(onBikePaired: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var address by remember { mutableStateOf(BikePairing.address(context)) }
     var message by remember { mutableStateOf<String?>(null) }
+    var notificationsOn by remember { mutableStateOf(NotificationBridge.isEnabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        notificationsOn = NotificationBridge.isEnabled(context) // re-check after returning from system settings
+        onPauseOrDispose { }
+    }
     val chooser =
         rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
     val permissions =
@@ -88,6 +96,30 @@ fun SettingsScreen(onBikePaired: () -> Unit, modifier: Modifier = Modifier) {
         }
         message?.let {
             Text(it, color = RaidColors.TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+        Text(
+            "Directions and calls",
+            color = RaidColors.TextMuted,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            if (notificationsOn) "Google Maps and calls go to the cluster" else "Needs notification access",
+            color = RaidColors.Text,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (!notificationsOn) {
+            Button(
+                onClick = { context.startActivity(NotificationBridge.accessSettings(context)) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RaidColors.Accent,
+                    contentColor = RaidColors.OnAccent,
+                ),
+                modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
+            ) {
+                Text("Allow notification access")
+            }
         }
     }
 }

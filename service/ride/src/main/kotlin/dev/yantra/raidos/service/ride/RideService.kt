@@ -14,9 +14,17 @@ import dev.yantra.raidos.bike.link.BikePairing
 import dev.yantra.raidos.bike.link.LinkState
 import dev.yantra.raidos.bike.link.TimedFrame
 import dev.yantra.raidos.bike.protocol.BikeFrame
+import dev.yantra.raidos.bike.protocol.ClusterArrow
+import dev.yantra.raidos.bike.protocol.callerFrame
+import dev.yantra.raidos.bike.protocol.clusterText
+import dev.yantra.raidos.bike.protocol.navControlFrame
+import dev.yantra.raidos.bike.protocol.navTextFrame
+import dev.yantra.raidos.bridge.notifications.NotificationBridge
 import dev.yantra.raidos.core.location.FusedLocationSource
 import dev.yantra.raidos.core.location.SamplingProfile
 import dev.yantra.raidos.core.location.toGpsSample
+import dev.yantra.raidos.core.map.Maneuver
+import dev.yantra.raidos.core.map.ManeuverType
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.trip.TripEffect
 import dev.yantra.raidos.domain.trip.TripEvent
@@ -24,10 +32,12 @@ import dev.yantra.raidos.domain.trip.TripMachine
 import dev.yantra.raidos.domain.trip.TripState
 import dev.yantra.raidos.domain.trip.decodeTripState
 import dev.yantra.raidos.domain.trip.encode
+import dev.yantra.raidos.nav.notify.mapsManeuvers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -50,6 +60,7 @@ class RideService : LifecycleService() {
     private var linkReady = false
     private var engineOn: Boolean? = null
     private val lastValues = HashMap<Int, Int>()
+    private var sentNavText: String? = null
     private var gps: Job? = null
     private var tick: Job? = null
     private var lastStartId = 0
@@ -64,6 +75,12 @@ class RideService : LifecycleService() {
             }
             launch { link.state.collect(::onLink) }
             launch { link.frames.collect(::onFrame) }
+            launch { mapsManeuvers.collectLatest { m -> repeatWhile(m, NAV_EVERY_MS) { sendNav(it) } } }
+            launch {
+                NotificationBridge.caller.collectLatest { c ->
+                    repeatWhile(c, CALLER_EVERY_MS) { link.send(callerFrame(it)) }
+                }
+            }
             for (event in events) apply(event)
         }
     }
@@ -100,6 +117,7 @@ class RideService : LifecycleService() {
             engineOn = null
             events.send(TripEvent.LinkDown(now))
         }
+        if (s == LinkState.Ready) sentNavText = null // a fresh link has no text on the cluster yet
         linkReady = s == LinkState.Ready
         if (s == LinkState.Waiting && state == TripState.Idle) stop()
     }
@@ -144,6 +162,49 @@ class RideService : LifecycleService() {
                 }
         }
         if (state == TripState.Idle && link.state.value == LinkState.Waiting) stop()
+    }
+
+    // The cluster drops directions and the caller after a few seconds without a resend.
+    private suspend fun <T : Any> repeatWhile(value: T?, everyMs: Long, send: suspend (T) -> Unit) {
+        if (value == null) return
+        while (true) {
+            send(value)
+            delay(everyMs)
+        }
+    }
+
+    private suspend fun sendNav(m: Maneuver) {
+        val minutes = m.etaMs?.let { ((it - System.currentTimeMillis()) / 60_000).toInt() } ?: 0
+        link.send(navControlFrame(m.type.arrow(), m.distanceM, minutes, m.remainingM ?: 0, m.type.name))
+        val text = clusterText(m.street ?: m.type.name.replace(Regex("(?<=.)(?=[A-Z])"), " "))
+        if (text != sentNavText) {
+            delay(TEXT_AFTER_MS)
+            link.send(navTextFrame(text))
+            sentNavText = text
+        }
+    }
+
+    private fun ManeuverType.arrow() = when (this) {
+        ManeuverType.Straight, ManeuverType.Merge, ManeuverType.Fork -> ClusterArrow.STRAIGHT
+
+        ManeuverType.SlightLeft -> ClusterArrow.SLIGHT_LEFT
+
+        ManeuverType.Left -> ClusterArrow.LEFT
+
+        ManeuverType.SharpLeft -> ClusterArrow.SHARP_LEFT
+
+        ManeuverType.SlightRight -> ClusterArrow.SLIGHT_RIGHT
+
+        ManeuverType.Right -> ClusterArrow.RIGHT
+
+        ManeuverType.SharpRight -> ClusterArrow.SHARP_RIGHT
+
+        ManeuverType.UTurn -> ClusterArrow.UTURN_RIGHT
+
+        // India drives on the left, so U-turns go right
+        ManeuverType.RoundaboutEnter, ManeuverType.RoundaboutExit -> ClusterArrow.ROUNDABOUT_STRAIGHT
+
+        ManeuverType.Arrive -> ClusterArrow.ARRIVE
     }
 
     // Only stops if no newer start arrived meanwhile, so a queued request is never dropped.
@@ -191,6 +252,9 @@ class RideService : LifecycleService() {
         private const val KEY_STATE = "trip_state"
         private const val CHANNEL = "ride"
         private const val NOTIFICATION_ID = 1
+        private const val NAV_EVERY_MS = 700L
+        private const val TEXT_AFTER_MS = 100L
+        private const val CALLER_EVERY_MS = 2_500L
         private const val ACTION_CONNECT = "dev.yantra.raidos.CONNECT"
         private const val ACTION_BIKE_GONE = "dev.yantra.raidos.BIKE_GONE"
 

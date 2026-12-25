@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":core:map"))
+    api(project(":core:map"))
+    api(project(":bridge:notifications"))
     implementation(project(":nav:osm"))
-    implementation(project(":bridge:notifications"))
 }
