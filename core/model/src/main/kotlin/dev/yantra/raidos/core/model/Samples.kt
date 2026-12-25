@@ -42,6 +42,8 @@ enum class BikeChannel(val id: Int) {
     SpeedKmh(5),
     BatteryMv(6),
     EngineTempC(7),
+    RideMode(8),
+    AvgKmpl(9),
     ;
 
     companion object {

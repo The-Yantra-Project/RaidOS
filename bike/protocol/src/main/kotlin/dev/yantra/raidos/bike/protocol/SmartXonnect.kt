@@ -81,6 +81,8 @@ object SmartXonnect {
                     odometerTenthKm = be(frame, 3, 3),
                     fuelBars = u(frame, 6).takeIf { it <= 5 },
                     rpm = be(frame, 16, 2),
+                    rideMode = u(frame, 8).takeIf { it <= 1 },
+                    avgKmpl = u(frame, 13).takeIf { it > 0 },
                 )
 
             0x11 -> BikeFrame.State(gear = u(frame, 5) and 0x0F)
@@ -114,13 +116,24 @@ sealed interface BikeFrame {
      *
      * Attributes:
      *     fuelBars: 0..5, or null when the byte is out of range.
+     *     rideMode: 0 = Eco, 1 = Power, null when out of range. Candidate field, not yet confirmed.
+     *     avgKmpl: The cluster's average mileage, null when 0.
      */
-    data class Ride(val speedKmh: Int, val odometerTenthKm: Int, val fuelBars: Int?, val rpm: Int) : BikeFrame {
+    data class Ride(
+        val speedKmh: Int,
+        val odometerTenthKm: Int,
+        val fuelBars: Int?,
+        val rpm: Int,
+        val rideMode: Int? = null,
+        val avgKmpl: Int? = null,
+    ) : BikeFrame {
         override fun samples(tMs: Long) = listOfNotNull(
             BikeSample(tMs, BikeChannel.Rpm.id, rpm),
             BikeSample(tMs, BikeChannel.SpeedKmh.id, speedKmh),
             BikeSample(tMs, BikeChannel.OdometerM.id, odometerTenthKm * 100),
             fuelBars?.let { BikeSample(tMs, BikeChannel.FuelPercent.id, it * 20) },
+            rideMode?.let { BikeSample(tMs, BikeChannel.RideMode.id, it) },
+            avgKmpl?.let { BikeSample(tMs, BikeChannel.AvgKmpl.id, it) },
         )
     }
 

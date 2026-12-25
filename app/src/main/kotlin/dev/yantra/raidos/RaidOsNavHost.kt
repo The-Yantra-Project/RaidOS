@@ -28,11 +28,14 @@ import dev.yantra.raidos.feature.garage.ServiceScheduleScreen
 import dev.yantra.raidos.feature.garage.SpendingScreen
 import dev.yantra.raidos.feature.history.HistoryScreen
 import dev.yantra.raidos.feature.parking.ParkingScreen
+import dev.yantra.raidos.feature.ride.HomeScreen
 import dev.yantra.raidos.feature.ride.RideScreen
 import dev.yantra.raidos.feature.settings.SettingsScreen
+import dev.yantra.raidos.nav.notify.mapsManeuvers
 import dev.yantra.raidos.service.ride.RideService
 
 private object Routes {
+    const val HOME = "home"
     const val RIDE = "ride"
     const val HISTORY = "history"
     const val GARAGE = "garage"
@@ -44,13 +47,14 @@ private object Routes {
 }
 
 private val tabs = listOf(
+    NavTab(Routes.HOME, "Home", RaidIcons.Home),
     NavTab(Routes.RIDE, "Ride", RaidIcons.Ride),
     NavTab(Routes.HISTORY, "History", RaidIcons.History),
     NavTab(Routes.GARAGE, "Garage", RaidIcons.Garage),
     NavTab(Routes.SETTINGS, "Settings", RaidIcons.Settings),
 )
 
-/** Top-level navigation: four tabs under the floating bar, plus full-screen destinations. */
+/** Top-level navigation: five tabs under the floating bar, plus full-screen destinations. */
 @Composable
 fun RaidOsNavHost() {
     val nav = rememberNavController()
@@ -58,12 +62,27 @@ fun RaidOsNavHost() {
     val graph = (context.applicationContext as RaidOsApplication).graph
     val data = graph.data
     val entry by nav.currentBackStackEntryAsState()
-    val route = entry?.destination?.route ?: Routes.RIDE
+    val route = entry?.destination?.route ?: Routes.HOME
+    val openRide: (String) -> Unit = { _ -> nav.navigate(Routes.HISTORY) }
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
-        NavHost(nav, startDestination = Routes.RIDE) {
-            composable(Routes.RIDE) { RideScreen(onParking = { nav.navigate(Routes.PARKING) }, modifier = content) }
+        NavHost(nav, startDestination = Routes.HOME) {
+            composable(Routes.HOME) {
+                HomeScreen(data, graph.map, onRide = openRide, onParking = {
+                    nav.navigate(Routes.PARKING)
+                }, modifier = content)
+            }
+            composable(Routes.RIDE) {
+                RideScreen(
+                    data,
+                    graph.map,
+                    mapsManeuvers,
+                    onParking = { nav.navigate(Routes.PARKING) },
+                    onRide = openRide,
+                    modifier = content,
+                )
+            }
             composable(Routes.HISTORY) { HistoryScreen(data, graph.map, content) }
             composable(Routes.GARAGE) {
                 GarageScreen(data, onSchedule = {

@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.yantra.raidos.bike.link.BikeLink
+import dev.yantra.raidos.bike.link.BikeLive
 import dev.yantra.raidos.bike.link.BikePairing
 import dev.yantra.raidos.bike.link.LinkState
 import dev.yantra.raidos.bike.link.TimedFrame
@@ -114,6 +115,7 @@ class RideService : LifecycleService() {
     }
 
     private suspend fun onLink(s: LinkState) {
+        BikeLive.onLink(s)
         val now = System.currentTimeMillis()
         if (s == LinkState.Ready && !linkReady) events.send(TripEvent.LinkUp(now))
         if (s != LinkState.Ready && linkReady) {
@@ -127,6 +129,7 @@ class RideService : LifecycleService() {
 
     private suspend fun onFrame(f: TimedFrame) {
         val frame = f.frame
+        BikeLive.onFrame(frame)
         if (frame is BikeFrame.Ride && frame.odometerTenthKm > 0) garage.setBikeOdometerKm(frame.odometerTenthKm / 10.0)
         if (frame is BikeFrame.Ride && engineOn != frame.rpm > 0) {
             engineOn = frame.rpm > 0

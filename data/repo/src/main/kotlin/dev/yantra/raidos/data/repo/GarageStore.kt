@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.map
 
 private const val KEY_BIKE_ODOMETER = "bike_odometer_km"
 private const val KEY_SOLD_ON = "sold_on"
+private const val KEY_BIKE_NAME = "bike_name"
+private const val KEY_REGISTRATION = "registration"
+private const val DEFAULT_BIKE_NAME = "Raider"
 
 /**
  * Fuel log, service visits, expenses and documents.
@@ -88,6 +91,27 @@ class GarageStore internal constructor(
 
     private fun soldOnNow(): LocalDate? =
         prefs.getLong(KEY_SOLD_ON, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }?.let(LocalDate::ofEpochDay)
+
+    /** The rider's name for the bike; "Raider" until they pick one. */
+    val bikeName: Flow<String> get() = prefFlow(KEY_BIKE_NAME) {
+        prefs.getString(KEY_BIKE_NAME, null)
+            ?: DEFAULT_BIKE_NAME
+    }
+
+    /** The registration number, or null until set. */
+    val registration: Flow<String?> get() = prefFlow(KEY_REGISTRATION) { prefs.getString(KEY_REGISTRATION, null) }
+
+    /**
+     * Saves the bike's name and registration number; blank values reset them.
+     *
+     * Args:
+     *     name: What the rider calls the bike.
+     *     registration: The number plate.
+     */
+    fun setProfile(name: String, registration: String) = prefs.edit()
+        .putString(KEY_BIKE_NAME, name.trim().ifEmpty { null })
+        .putString(KEY_REGISTRATION, registration.trim().uppercase().ifEmpty { null })
+        .apply()
 
     /** The odometer the bike last reported, or null if it never did. */
     fun bikeOdometerKm(): Double? = prefs.getFloat(KEY_BIKE_ODOMETER, -1f).takeIf { it >= 0 }?.toDouble()

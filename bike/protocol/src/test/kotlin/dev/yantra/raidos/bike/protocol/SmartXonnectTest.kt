@@ -29,9 +29,13 @@ class SmartXonnectTest {
 
     @Test
     fun `ride frame decodes speed, odometer, fuel and rpm`() {
-        val f = fromBike(0x10, 2 to 47, 3 to 0x01, 4 to 0x48, 5 to 0x6C, 6 to 4, 16 to 0x10, 17 to 0x68)
+        val f = fromBike(
+            0x10, 2 to 47, 3 to 0x01, 4 to 0x48, 5 to 0x6C, 6 to 4, 8 to 1, 13 to 56, 16 to 0x10,
+            17 to 0x68,
+        )
         val ride = SmartXonnect.decode(f) as BikeFrame.Ride
-        assertEquals(BikeFrame.Ride(speedKmh = 47, odometerTenthKm = 84_076, fuelBars = 4, rpm = 4_200), ride)
+        assertEquals(BikeFrame.Ride(47, 84_076, 4, 4_200, rideMode = 1, avgKmpl = 56), ride)
+        assertNull((SmartXonnect.decode(fromBike(0x10, 8 to 7)) as BikeFrame.Ride).rideMode)
         val byChannel = ride.samples(5).associate { it.channel to it.value }
         assertEquals(8_407_600, byChannel[BikeChannel.OdometerM])
         assertEquals(80, byChannel[BikeChannel.FuelPercent])
