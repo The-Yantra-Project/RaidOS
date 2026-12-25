@@ -38,7 +38,8 @@ object BikePairing {
      *     context: An activity context.
      *     onChooser: Launch this with an activity result launcher to show the picker.
      *     onPaired: Called with the bike's address once the user picks it.
-     *     onFailed: Called with a reason when pairing cannot start.
+     *     onFailed: Called with a sentence to show the rider when pairing fails; not called when
+     *         the rider cancels the picker.
      */
     fun pair(
         context: Context,
@@ -60,7 +61,9 @@ object BikePairing {
                 override fun onAssociationPending(chooser: IntentSender) = onChooser(chooser)
 
                 override fun onAssociationCreated(info: AssociationInfo) {
-                    val address = info.deviceMacAddress?.toString()?.uppercase() ?: return onFailed("no device address")
+                    val address =
+                        info.deviceMacAddress?.toString()?.uppercase()
+                            ?: return onFailed("Pairing failed: the bike gave no address.")
                     context.getSharedPreferences(
                         PREFS,
                         Context.MODE_PRIVATE,
@@ -69,7 +72,21 @@ object BikePairing {
                     onPaired(address)
                 }
 
-                override fun onFailure(error: CharSequence?) = onFailed(error?.toString() ?: "pairing failed")
+                // Android 14 only reports a text code; later versions call the overload below.
+                override fun onFailure(error: CharSequence?) {
+                    if (error?.toString() !in setOf("user_rejected", "canceled")) onFailed("Pairing failed: $error")
+                }
+
+                override fun onFailure(errorCode: Int, error: CharSequence?) {
+                    when (errorCode) {
+                        CompanionDeviceManager.RESULT_USER_REJECTED, CompanionDeviceManager.RESULT_CANCELED -> Unit
+
+                        CompanionDeviceManager.RESULT_DISCOVERY_TIMEOUT ->
+                            onFailed("No bike found. Turn the ignition on and keep the phone next to the bike.")
+
+                        else -> onFailed("Pairing failed. Try again.")
+                    }
+                }
             },
         )
     }

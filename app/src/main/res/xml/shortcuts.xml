@@ -2,6 +2,7 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:enabled="true"
+        android:icon="@drawable/ic_shortcut_sos"
         android:shortcutId="sos"
         android:shortcutLongLabel="@string/shortcut_sos_long"
         android:shortcutShortLabel="@string/shortcut_sos_short">

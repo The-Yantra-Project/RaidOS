@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.telephony.SmsManager
 import android.view.Gravity
@@ -65,7 +66,15 @@ class SosActivity : Activity() {
             Button(this).apply {
                 text = "Cancel SOS"
                 textSize = 24f
+                isAllCaps = false
                 minHeight = 200
+                setTextColor(0xFF1A1203.toInt())
+                // RaidOS accent pill, matching the app's buttons (core:designsystem RaidColors).
+                background = GradientDrawable().apply {
+                    setColor(0xFFFFB020.toInt())
+                    cornerRadius = 100f
+                }
+                stateListAnimator = null
                 setOnClickListener { finish() }
             }
         setContentView(

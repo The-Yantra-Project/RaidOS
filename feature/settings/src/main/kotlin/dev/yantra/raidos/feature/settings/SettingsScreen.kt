@@ -93,7 +93,7 @@ fun SettingsScreen(data: DataLayer, onBikePaired: () -> Unit, modifier: Modifier
                     message = null
                     onBikePaired()
                 },
-                onFailed = { message = "Pairing failed: $it" },
+                onFailed = { message = it },
             )
         }
 
