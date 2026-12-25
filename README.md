@@ -2,8 +2,7 @@
 
 Companion app for the TVS Raider 125 (SmartXonnect) and a C5S helmet intercom.
 
-- What it does and why: [SPEC.md](SPEC.md)
-- How the code is split: [MODULES.md](MODULES.md)
+Planning docs are kept locally and are not in git: `SPEC.md` (what it does and why), `MODULES.md` (how the code is split) and `PROTOCOL.md` (the bike's Bluetooth protocol).
 
 ## Build
 
