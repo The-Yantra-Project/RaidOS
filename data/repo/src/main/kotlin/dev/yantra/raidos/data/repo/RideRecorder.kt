@@ -1,0 +1,123 @@
+package dev.yantra.raidos.data.repo
+
+import dev.yantra.raidos.core.model.GpsSample
+import dev.yantra.raidos.core.model.RideSamples
+import dev.yantra.raidos.data.db.SyncColumns
+import dev.yantra.raidos.data.db.TripDao
+import dev.yantra.raidos.data.db.TripEntity
+import dev.yantra.raidos.data.telemetry.CorruptRideException
+import dev.yantra.raidos.data.telemetry.RawRideWriter
+import dev.yantra.raidos.data.telemetry.RideFileStore
+import dev.yantra.raidos.data.telemetry.RouteLine
+import dev.yantra.raidos.domain.trip.tripStats
+import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** How often buffered samples are forced to storage; a crash loses at most this much ride. */
+private const val SYNC_EVERY_MS = 5_000L
+
+/**
+ * Records the ride in progress: one open trip row plus its raw ride file.
+ *
+ * All calls run on one background thread, so the writer is never used concurrently. The open trip
+ * is found in the database rather than kept in memory, so recording resumes after a process kill.
+ *
+ * Args:
+ *     trips: The trips table.
+ *     files: Ride file storage.
+ *     deviceId: This phone's sync id.
+ *     io: Dispatcher for disk work; must run one task at a time.
+ */
+class RideRecorder internal constructor(
+    private val trips: TripDao,
+    private val files: RideFileStore,
+    private val deviceId: () -> String,
+    @Suppress("OPT_IN_USAGE") private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+) {
+    private var writer: RawRideWriter? = null
+    private var lastSyncMs = 0L
+
+    /**
+     * Starts a new trip. A trip left open by a crash is finished first, at its last sample.
+     *
+     * Args:
+     *     startMs: Trip start time.
+     *
+     * Returns:
+     *     The new trip's id.
+     */
+    suspend fun start(startMs: Long): String = withContext(io) {
+        trips.open()?.let { finishOpen(it, endMs = null, idleMs = it.idleMs) }
+        val id = UUID.randomUUID().toString()
+        trips.upsert(TripEntity(SyncColumns(id, startMs, deviceId()), startMs, endMs = null, 0.0, 0, 0f))
+        writer = files.openWriter(id)
+        id
+    }
+
+    /** Reopens the ride file of the open trip, after the process was restarted mid-ride. */
+    suspend fun resume() = withContext(io) {
+        if (writer == null) trips.open()?.let { writer = files.openWriter(it.sync.id) }
+    }
+
+    /**
+     * Appends one GPS fix to the open trip; ignored when no trip is open.
+     *
+     * Args:
+     *     sample: The fix.
+     */
+    suspend fun record(sample: GpsSample) = withContext(io) {
+        val w = writer ?: return@withContext
+        w.append(sample)
+        val sync = sample.tMs - lastSyncMs >= SYNC_EVERY_MS
+        if (sync) lastSyncMs = sample.tMs
+        w.flush(sync)
+    }
+
+    /**
+     * Ends the open trip and stores its summary and route line.
+     *
+     * Samples after [endMs] (walking away during the grace window) are left out of the summary.
+     *
+     * Args:
+     *     endMs: When the link dropped for the last time.
+     *     idleMs: Idle time from the trip state machine.
+     */
+    suspend fun finish(endMs: Long, idleMs: Long) = withContext(io) {
+        trips.open()?.let { finishOpen(it, endMs, idleMs) }
+    }
+
+    private suspend fun finishOpen(trip: TripEntity, endMs: Long?, idleMs: Long) {
+        writer?.close()
+        writer = null
+        // A damaged ride file must not keep the trip open forever; its bytes stay on disk for repair.
+        val all =
+            try {
+                files.read(trip.sync.id)
+            } catch (_: CorruptRideException) {
+                RideSamples.Empty
+            }
+        val end = endMs ?: all.gps.lastOrNull()?.tMs ?: trip.startMs
+        val samples = RideSamples(all.gps.filter { it.tMs <= end }, all.bike.filter { it.tMs <= end })
+        val stats = tripStats(samples)
+        val route = RouteLine.fromSamples(samples.gps)
+        val box = RouteLine.bounds(route)
+        trips.upsert(
+            trip.copy(
+                sync = trip.sync.copy(updatedAtMs = end, deviceId = deviceId()),
+                endMs = end,
+                distanceM = stats.distanceM,
+                idleMs = idleMs,
+                topSpeedKmh = stats.topSpeedKmh,
+                avgSpeedKmh = stats.avgSpeedKmh,
+                maxRpm = stats.maxRpm,
+                route = route.takeIf { it.isNotEmpty() }?.let(RouteLine::encode),
+                minLat = box?.minLat,
+                minLng = box?.minLng,
+                maxLat = box?.maxLat,
+                maxLng = box?.maxLng,
+            ),
+        )
+    }
+}

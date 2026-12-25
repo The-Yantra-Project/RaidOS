@@ -1,0 +1,76 @@
+package dev.yantra.raidos.data.repo
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import dev.yantra.raidos.core.model.GpsSample
+import dev.yantra.raidos.data.db.RaidOsDatabase
+import dev.yantra.raidos.data.telemetry.RideFileStore
+import dev.yantra.raidos.data.telemetry.RouteLine
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class RideRecorderTest {
+    private val db =
+        Room
+            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RaidOsDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    private val dir: File = createTempDirectory("rides").toFile()
+    private val files = RideFileStore(dir)
+
+    private fun recorder() = RideRecorder(db.trips(), files, { "phone-a" }, Dispatchers.Unconfined)
+
+    // 9_000e-7 degrees of latitude is about 100 m; 10 m/s is 36 km/h.
+    private fun fix(tS: Long) = GpsSample(tS * 1000, 129_716_000 + (tS * 900).toInt(), 775_946_000, 0, 1_000, 0, 50)
+
+    @After
+    fun close() {
+        db.close()
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `a finished trip stores stats and route, leaving out fixes after the end`() = runTest {
+        val rec = recorder()
+        val id = rec.start(0)
+        (0L..100L).forEach { rec.record(fix(it)) }
+        rec.record(fix(200))
+
+        rec.finish(endMs = 100_000, idleMs = 7)
+
+        val trip = assertNotNull(db.trips().byId(id))
+        assertEquals(100_000L, trip.endMs)
+        assertEquals(1_000.0, trip.distanceM, 5.0)
+        assertEquals(36f, trip.topSpeedKmh, 0.01f)
+        assertEquals(7L, trip.idleMs)
+        assertEquals(fix(100).position.lat, RouteLine.decode(trip.route!!).last().lat, 1e-4)
+        assertNull(db.trips().open())
+    }
+
+    @Test
+    fun `recording resumes after a restart and a stale trip is closed by the next start`() = runTest {
+        val first = recorder()
+        val stale = first.start(0)
+        (0L..10L).forEach { first.record(fix(it)) }
+
+        val restarted = recorder()
+        restarted.resume()
+        (11L..20L).forEach { restarted.record(fix(it)) }
+        val next = restarted.start(30_000)
+
+        val closed = assertNotNull(db.trips().byId(stale))
+        assertEquals(20_000L, closed.endMs)
+        assertEquals(200.0, closed.distanceM, 2.0)
+        assertEquals(next, db.trips().open()?.sync?.id)
+    }
+}
