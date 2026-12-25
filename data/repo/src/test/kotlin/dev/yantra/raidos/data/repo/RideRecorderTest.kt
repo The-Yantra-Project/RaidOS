@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -28,7 +29,7 @@ class RideRecorderTest {
     private val dir: File = createTempDirectory("rides").toFile()
     private val files = RideFileStore(dir)
 
-    private fun recorder() = RideRecorder(db.trips(), files, { "phone-a" }, Dispatchers.Unconfined)
+    private fun recorder() = RideRecorder(db.trips(), db.parking(), files, { "phone-a" }, Dispatchers.Unconfined)
 
     // 9_000e-7 degrees of latitude is about 100 m; 10 m/s is 36 km/h.
     private fun fix(tS: Long) = GpsSample(tS * 1000, 129_716_000 + (tS * 900).toInt(), 775_946_000, 0, 1_000, 0, 50)
@@ -55,6 +56,9 @@ class RideRecorderTest {
         assertEquals(7L, trip.idleMs)
         assertEquals(fix(100).position.lat, RouteLine.decode(trip.route!!).last().lat, 1e-4)
         assertNull(db.trips().open())
+        val spot = assertNotNull(db.parking().observeLatest().first())
+        assertEquals(fix(100).position.lat, spot.lat, 1e-6)
+        assertEquals(5f, spot.accuracyM)
     }
 
     @Test

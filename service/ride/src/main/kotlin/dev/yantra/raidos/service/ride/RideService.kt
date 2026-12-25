@@ -19,6 +19,7 @@ import dev.yantra.raidos.bike.protocol.callerFrame
 import dev.yantra.raidos.bike.protocol.clusterText
 import dev.yantra.raidos.bike.protocol.navControlFrame
 import dev.yantra.raidos.bike.protocol.navTextFrame
+import dev.yantra.raidos.bridge.dnd.RideDnd
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
 import dev.yantra.raidos.core.location.FusedLocationSource
 import dev.yantra.raidos.core.location.SamplingProfile
@@ -143,12 +144,14 @@ class RideService : LifecycleService() {
             when (effect) {
                 is TripEffect.Started -> {
                     lastValues.clear()
+                    if (RideDnd.auto(this)) RideDnd.on(this)
                     recorder.start(effect.startMs)
                     startGps()
                 }
 
                 is TripEffect.Ended -> {
                     gps?.cancel()
+                    RideDnd.off(this)
                     recorder.finish(effect.endMs, effect.idleMs)
                 }
             }

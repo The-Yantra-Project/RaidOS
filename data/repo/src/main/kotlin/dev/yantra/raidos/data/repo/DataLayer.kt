@@ -1,12 +1,22 @@
 package dev.yantra.raidos.data.repo
 
 import android.content.Context
+import dev.yantra.raidos.core.model.LatLng
+import dev.yantra.raidos.core.model.ParkingSpot
+import dev.yantra.raidos.core.model.SyncMeta
+import dev.yantra.raidos.data.db.EmergencyContactEntity
+import dev.yantra.raidos.data.db.ParkingSpotEntity
 import dev.yantra.raidos.data.db.RaidOsDatabase
+import dev.yantra.raidos.data.db.SyncColumns
 import dev.yantra.raidos.data.telemetry.CompactRidesWorker
 import dev.yantra.raidos.data.telemetry.RideFileStore
 import dev.yantra.raidos.data.telemetry.RideSampleCache
 import dev.yantra.raidos.data.telemetry.ridesDir
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private fun SyncColumns.toMeta() = SyncMeta(id, updatedAtMs, deviceId, deleted)
 
 /**
  * Entry point to storage. Everything opens lazily, so creating this costs nothing at app start.
@@ -26,7 +36,59 @@ class DataLayer(private val context: Context) {
     }
 
     /** Records the ride in progress. */
-    val rideRecorder: RideRecorder by lazy { RideRecorder(database.trips(), rideFiles, { deviceId }) }
+    val rideRecorder: RideRecorder by lazy {
+        RideRecorder(database.trips(), database.parking(), rideFiles, { deviceId })
+    }
+
+    /** The latest parking spot, or null before the first one. */
+    fun latestParking(): Flow<ParkingSpot?> = database.parking().observeLatest().map { e ->
+        e?.let { ParkingSpot(it.sync.toMeta(), LatLng(it.lat, it.lng), it.accuracyM, it.savedAtMs, it.note) }
+    }
+
+    /**
+     * Saves where the bike is now, from the "Park here" button.
+     *
+     * Args:
+     *     position: Where the bike is.
+     *     accuracyM: GPS accuracy of [position].
+     *     atMs: When it was saved.
+     */
+    suspend fun saveParking(position: LatLng, accuracyM: Float, atMs: Long) = database.parking().upsert(
+        ParkingSpotEntity(
+            SyncColumns(UUID.randomUUID().toString(), atMs, deviceId),
+            position.lat,
+            position.lng,
+            accuracyM,
+            atMs,
+        ),
+    )
+
+    /** Emergency contacts' phone numbers, in order. */
+    suspend fun emergencyPhones(): List<String> = database.contacts().all().map { it.phone }
+
+    /**
+     * Replaces the emergency contacts.
+     *
+     * Args:
+     *     phones: Phone numbers, in the order SOS should use them.
+     */
+    suspend fun setEmergencyPhones(phones: List<String>) {
+        val now = System.currentTimeMillis()
+        val dao = database.contacts()
+        val keep = phones.map { it.filter { c -> c.isDigit() || c == '+' } }.filter { it.isNotEmpty() }.distinct()
+        dao.all().filter { it.phone !in keep }.forEach { dao.markDeleted(it.sync.id, now, deviceId) }
+        // Keyed by the number, so saving the same list again on any phone yields the same rows.
+        keep.forEachIndexed { i, phone ->
+            dao.upsert(
+                EmergencyContactEntity(
+                    SyncColumns("phone:$phone", now, deviceId),
+                    name = phone,
+                    phone = phone,
+                    position = i,
+                ),
+            )
+        }
+    }
 
     /** Schedules background upkeep (daily ride compaction); safe to call on every start. */
     fun scheduleMaintenance() = CompactRidesWorker.schedule(context)

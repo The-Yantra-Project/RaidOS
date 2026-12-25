@@ -5,4 +5,5 @@ plugins {
 dependencies {
     implementation(project(":core:map"))
     implementation(project(":domain:trip"))
+    implementation(project(":bridge:sos"))
 }

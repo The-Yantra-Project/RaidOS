@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,7 +86,7 @@ class RaidNotificationListener : NotificationListenerService() {
 
             n.category == Notification.CATEGORY_CALL -> {
                 callKey = sbn.key
-                NotificationBridge.callerState.value = if (isRinging(n)) callerName(n) else null
+                NotificationBridge.callerState.value = if (isRinging(n) && passesDnd(sbn)) callerName(n) else null
             }
         }
     }
@@ -93,6 +94,12 @@ class RaidNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.key == mapsKey) NotificationBridge.mapsState.value = null
         if (sbn.key == callKey) NotificationBridge.callerState.value = null
+    }
+
+    // A call Do Not Disturb silences on the phone stays off the cluster too.
+    private fun passesDnd(sbn: StatusBarNotification): Boolean {
+        val r = Ranking()
+        return !currentRanking.getRanking(sbn.key, r) || r.matchesInterruptionFilter()
     }
 
     // CallStyle says ringing directly; older call notifications are judged by their parts.

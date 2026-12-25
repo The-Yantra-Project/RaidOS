@@ -3,6 +3,8 @@ package dev.yantra.raidos.data.repo
 import dev.yantra.raidos.core.model.BikeSample
 import dev.yantra.raidos.core.model.GpsSample
 import dev.yantra.raidos.core.model.RideSamples
+import dev.yantra.raidos.data.db.ParkingDao
+import dev.yantra.raidos.data.db.ParkingSpotEntity
 import dev.yantra.raidos.data.db.SyncColumns
 import dev.yantra.raidos.data.db.TripDao
 import dev.yantra.raidos.data.db.TripEntity
@@ -27,12 +29,14 @@ private const val SYNC_EVERY_MS = 5_000L
  *
  * Args:
  *     trips: The trips table.
+ *     parking: Parking spots; the trip's last fix is saved there when it ends.
  *     files: Ride file storage.
  *     deviceId: This phone's sync id.
  *     io: Dispatcher for disk work; must run one task at a time.
  */
 class RideRecorder internal constructor(
     private val trips: TripDao,
+    private val parking: ParkingDao,
     private val files: RideFileStore,
     private val deviceId: () -> String,
     @Suppress("OPT_IN_USAGE") private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
@@ -136,5 +140,17 @@ class RideRecorder internal constructor(
                 maxLng = box?.maxLng,
             ),
         )
+        // Keyed by the trip, so finishing the same trip twice never adds a second spot.
+        samples.gps.lastOrNull()?.let {
+            parking.upsert(
+                ParkingSpotEntity(
+                    sync = SyncColumns(trip.sync.id, it.tMs, deviceId()),
+                    lat = it.position.lat,
+                    lng = it.position.lng,
+                    accuracyM = it.accuracyDm / 10f,
+                    savedAtMs = it.tMs,
+                ),
+            )
+        }
     }
 }
