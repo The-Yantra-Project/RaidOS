@@ -2,7 +2,7 @@ package dev.yantra.raidos
 
 import android.app.Application
 
-/** Holds the [AppGraph]; nothing else runs at startup. */
+/** Holds the [AppGraph] and schedules background upkeep; nothing heavy runs at startup. */
 class RaidOsApplication : Application() {
     lateinit var graph: AppGraph
         private set
@@ -10,5 +10,6 @@ class RaidOsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        graph.data.scheduleMaintenance()
     }
 }

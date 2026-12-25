@@ -8,6 +8,7 @@ android {
 
 dependencies {
     implementation(project(":core:common"))
+    implementation(project(":data:repo"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:map"))
     implementation(project(":nav:osm"))

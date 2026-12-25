@@ -9,7 +9,9 @@ repos:
     hooks:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        exclude: ^data/db/schemas/
       - id: end-of-file-fixer
+        exclude: ^data/db/schemas/
       - id: mixed-line-ending
         args: [--fix=lf]
         exclude: \.bat$
@@ -31,7 +33,7 @@ repos:
     hooks:
       - id: detect-secrets
         args: [--baseline, .secrets.baseline]
-        exclude: ^(uv\.lock|gradle/wrapper/gradle-wrapper\.jar)$
+        exclude: ^(uv\.lock|gradle/wrapper/gradle-wrapper\.jar|data/db/schemas/.*\.json)$
 
   - repo: https://github.com/commitizen-tools/commitizen
     rev: v4.21.1

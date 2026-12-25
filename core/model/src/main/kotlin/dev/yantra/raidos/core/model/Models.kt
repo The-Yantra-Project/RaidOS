@@ -53,3 +53,56 @@ data class FuelEntry(
 
 /** Someone who gets the SOS SMS. */
 data class EmergencyContact(val meta: SyncMeta, val name: String, val phone: String)
+
+/** What a service visit covered. */
+enum class ServiceKind { Scheduled, Repair, Tyres, Battery, Other }
+
+/**
+ * One visit to the service centre.
+ *
+ * Attributes:
+ *     atMs: Date of the visit, epoch milliseconds.
+ *     odometerKm: Odometer reading at the visit.
+ *     costPaise: Total paid, in paise.
+ *     nextDueKm: Odometer reading when the next service is due, if known.
+ *     nextDueMs: Date when the next service is due, if known.
+ */
+data class ServiceRecord(
+    val meta: SyncMeta,
+    val atMs: Long,
+    val kind: ServiceKind,
+    val odometerKm: Double,
+    val costPaise: Long,
+    val notes: String? = null,
+    val nextDueKm: Double? = null,
+    val nextDueMs: Long? = null,
+)
+
+/** Spending categories outside fuel and service. */
+enum class ExpenseCategory { Insurance, Puc, Parts, Accessories, Toll, Parking, Other }
+
+/** One expense that is not fuel or a service visit. */
+data class Expense(
+    val meta: SyncMeta,
+    val atMs: Long,
+    val category: ExpenseCategory,
+    val amountPaise: Long,
+    val note: String? = null,
+)
+
+/** Papers with an expiry date that RaidOS reminds about. */
+enum class DocumentKind { Registration, Insurance, Puc, DrivingLicence }
+
+/**
+ * A vehicle or rider document and when it expires.
+ *
+ * Attributes:
+ *     expiresOn: Last valid day.
+ *     number: Policy, certificate or licence number, if the rider wants it stored.
+ */
+data class VehicleDocument(
+    val meta: SyncMeta,
+    val kind: DocumentKind,
+    val expiresOn: java.time.LocalDate,
+    val number: String? = null,
+)

@@ -22,7 +22,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         }
         configureKotlinJvmTarget()
         dependencies {
-            add("testImplementation", libs.lib("kotlin-test"))
+            add("testImplementation", libs.lib("kotlin-test-junit"))
         }
     }
 }
