@@ -160,6 +160,8 @@ object OsmMapSurface : MapSurface {
         }
         LaunchedEffect(content, style, auto.value, recentred, northUp, followZoom) {
             val s = style.await()
+            // The view may already be destroyed when this resumes after leaving the screen.
+            if (!s.isFullyLoaded) return@LaunchedEffect
             s.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(
                 FeatureCollection.fromFeatures(
                     content.routes.filter {

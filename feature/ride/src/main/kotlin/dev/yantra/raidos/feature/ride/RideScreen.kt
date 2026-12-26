@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -116,7 +117,16 @@ fun RideScreen(
         )
     } else if (route != null) {
         val maneuver by remember { maneuvers }.collectAsStateWithLifecycle(null)
-        RideMap(route.map, maneuver.takeIf { ownBanner }, endRoute, modifier.fillMaxSize())
+        Column(modifier.fillMaxSize().background(RaidColors.Ground)) {
+            RideMap(route.map, maneuver.takeIf { ownBanner }, endRoute, Modifier.fillMaxWidth().weight(1f))
+            Row(
+                Modifier.fillMaxWidth().background(RaidColors.Surface).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusDot("Bike off", RaidColors.TextMuted)
+                HelmetDot(Modifier.padding(start = 12.dp))
+            }
+        }
     } else {
         BikeOff(data, bike.link, onParking, onRide, modifier)
     }
@@ -170,10 +180,14 @@ private fun RideConnected(
     val (_, _, modeColor) = modeLook(bike.rideMode)
     Column(modifier.fillMaxSize().background(RaidColors.Ground)) {
         RideMap(map, maneuver, onEndRoute, Modifier.fillMaxWidth().weight(1f))
-        Row(Modifier.fillMaxWidth().background(RaidColors.Surface)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(RaidColors.Surface)) {
             // The coloured edge makes Eco and Power tell apart at a glance.
-            Box(Modifier.width(6.dp).height(260.dp).background(modeColor))
+            Box(Modifier.width(6.dp).fillMaxHeight().background(modeColor))
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot("Bike on", RaidColors.Connected)
+                    HelmetDot(Modifier.padding(start = 12.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ModePill(bike.rideMode)
                     Spacer(Modifier.weight(1f))

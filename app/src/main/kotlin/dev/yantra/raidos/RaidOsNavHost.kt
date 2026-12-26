@@ -72,6 +72,15 @@ fun RaidOsNavHost() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: Routes.HOME
     val openRide: (String) -> Unit = { id -> nav.navigate("history/$id") }
+    // Every tab change, the search's jump to Ride included, keeps one saved stack per tab; a plain
+    // navigate would park Ride inside Home's saved stack, and the Home tab would restore Ride.
+    val selectTab: (String) -> Unit = { key ->
+        nav.navigate(key) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     val navProvider by graph.nav.collectAsStateWithLifecycle()
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
@@ -101,7 +110,7 @@ fun RaidOsNavHost() {
                     onRide = openRide,
                     onParking = { nav.navigate(Routes.PARKING) },
                     nav = navProvider,
-                    onRoute = { nav.navigate(Routes.RIDE) { launchSingleTop = true } },
+                    onRoute = { selectTab(Routes.RIDE) },
                     modifier = content,
                 )
             }
@@ -168,13 +177,7 @@ fun RaidOsNavHost() {
             FloatingNavBar(
                 tabs = tabs,
                 selectedKey = route,
-                onSelect = { key ->
-                    nav.navigate(key) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onSelect = selectTab,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()

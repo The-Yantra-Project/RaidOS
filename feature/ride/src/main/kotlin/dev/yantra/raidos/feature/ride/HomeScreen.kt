@@ -242,6 +242,7 @@ fun HomeScreen(
                 } else {
                     StatusDot("Bike off", RaidColors.TextMuted)
                 }
+                HelmetDot(Modifier.padding(start = 12.dp))
             }
             val live = bike.link == LinkState.Ready
             FuelAndTrips(

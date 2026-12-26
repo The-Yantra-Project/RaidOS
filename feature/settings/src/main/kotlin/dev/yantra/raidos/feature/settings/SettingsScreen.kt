@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,12 +41,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.yantra.raidos.bike.link.BikeLive
 import dev.yantra.raidos.bike.link.BikePairing
+import dev.yantra.raidos.bike.link.ClusterTest
 import dev.yantra.raidos.bike.link.Intercom
+import dev.yantra.raidos.bike.link.LinkState
 import dev.yantra.raidos.bridge.dnd.RideDnd
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
 import dev.yantra.raidos.bridge.sos.EmergencyContactsCard
@@ -194,6 +199,11 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 4.dp),
         )
 
+        if (BikeLive.bike.collectAsStateWithLifecycle().value.link == LinkState.Ready) {
+            MonoLabel("Cluster test", Modifier.padding(top = 8.dp))
+            ClusterTestCard()
+        }
+
         MonoLabel("Google Cloud", Modifier.padding(top = 8.dp))
         GoogleCloudCard(onKeysSaved)
 
@@ -246,6 +256,61 @@ fun SettingsScreen(
 }
 
 /** Maps API key and OAuth client ID, typed in so a build needs no local.properties. */
+// Expected pictures for our arrow table, PROTOCOL.md section 3.5.
+private val ARROWS = listOf(
+    0 to "left", 1 to "sharp left", 2 to "slight left", 3 to "right", 4 to "sharp right",
+    5 to "slight right", 6 to "U-turn left", 7 to "straight", 8 to "arrive", 15 to "keep left",
+    16 to "keep right", 41 to "U-turn right", 66 to "roundabout, exit left",
+    68 to "roundabout, exit straight", 70 to "roundabout, exit right", 72 to "rerouting",
+)
+
+/** Sends fixed turns to the cluster, so the rider can see which layout and arrows it reads. */
+@Composable
+private fun ClusterTestCard() {
+    val running by ClusterTest.frames.collectAsStateWithLifecycle()
+    var test by remember { mutableStateOf("") }
+    var arrow by remember { mutableStateOf(0) }
+    DisposableEffect(Unit) { onDispose { ClusterTest.frames.value = null } }
+    fun run(name: String, frames: List<ByteArray>) {
+        test = name
+        ClusterTest.frames.value = frames
+    }
+    RaidCard(padding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Each test should show 250 m, 12 min and 4.5 km. Stop any route first.",
+                color = RaidColors.TextMuted,
+                fontSize = 13.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { run("Ours: left", ClusterTest.ours()) }) { Text("Ours") }
+                OutlinedButton(onClick = { run("TVS: left", ClusterTest.tvs()) }) { Text("TVS") }
+                TextButton(onClick = { ClusterTest.frames.value = null }) { Text("Stop") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    arrow = (arrow - 1).mod(ARROWS.size)
+                    run("Arrow", ClusterTest.ours(ARROWS[arrow].first))
+                }) { Text("Prev") }
+                Text(
+                    "Code ${ARROWS[arrow].first}: ${ARROWS[arrow].second}",
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = {
+                    arrow = (arrow + 1).mod(ARROWS.size)
+                    run("Arrow", ClusterTest.ours(ARROWS[arrow].first))
+                }) { Text("Next") }
+            }
+            Text(
+                if (running == null) "Not sending" else "Sending: $test",
+                color = if (running == null) RaidColors.TextMuted else RaidColors.Connected,
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
+
 @Composable
 private fun GoogleCloudCard(onSaved: () -> Unit) {
     val context = LocalContext.current

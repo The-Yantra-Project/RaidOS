@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.yantra.raidos.bike.link.BikeLink
 import dev.yantra.raidos.bike.link.BikeLive
 import dev.yantra.raidos.bike.link.BikePairing
+import dev.yantra.raidos.bike.link.ClusterTest
 import dev.yantra.raidos.bike.link.LinkState
 import dev.yantra.raidos.bike.link.TimedFrame
 import dev.yantra.raidos.bike.protocol.BikeFrame
@@ -80,6 +81,16 @@ class RideService : LifecycleService() {
             launch { link.state.collect(::onLink) }
             launch { link.frames.collect(::onFrame) }
             launch { liveManeuvers.collectLatest { m -> repeatWhile(m, NAV_EVERY_MS) { sendNav(it) } } }
+            launch {
+                ClusterTest.frames.collectLatest { f ->
+                    repeatWhile(f, NAV_EVERY_MS) {
+                        it.forEach { frame ->
+                            link.send(frame)
+                            delay(TEXT_AFTER_MS)
+                        }
+                    }
+                }
+            }
             launch {
                 NotificationBridge.caller.collectLatest { c ->
                     repeatWhile(c, CALLER_EVERY_MS) { link.send(callerFrame(it)) }

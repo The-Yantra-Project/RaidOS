@@ -216,7 +216,13 @@ class BikeLink(context: Context) {
             }
         // A refused write (stack busy) is dropped; the timeout below moves on to the next frame, and
         // phone status goes out again within 2 s anyway.
-        g.writeCharacteristic(c, frame, type)
+        try {
+            g.writeCharacteristic(c, frame, type)
+        } catch (_: RuntimeException) {
+            // The Bluetooth service died, for example Bluetooth was switched off: treat it as a drop.
+            onDropped()
+            return
+        }
         writing = true
         main.postDelayed(writeTimeout, WRITE_TIMEOUT_MS)
     }

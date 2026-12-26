@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.yantra.raidos.bike.link.Intercom
 import dev.yantra.raidos.bridge.sos.SosActivity
 import dev.yantra.raidos.core.designsystem.DisplayText
 import dev.yantra.raidos.core.designsystem.IconTile
@@ -162,6 +163,21 @@ internal fun StatusDot(text: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(color, RoundedCornerShape(4.dp)))
         MonoLabel(text, Modifier.padding(start = 6.dp), color = color)
+    }
+}
+
+/** Helmet intercom status: on, off, or not picked yet in Settings. */
+@Composable
+internal fun HelmetDot(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val chosen = remember { Intercom.chosen(context) != null }
+    val on by remember { Intercom.connected(context) }.collectAsStateWithLifecycle(false)
+    Box(modifier) {
+        when {
+            !chosen -> StatusDot("No helmet", RaidColors.TextMuted)
+            on -> StatusDot("Helmet on", RaidColors.Connected)
+            else -> StatusDot("Helmet off", RaidColors.TextMuted)
+        }
     }
 }
 
