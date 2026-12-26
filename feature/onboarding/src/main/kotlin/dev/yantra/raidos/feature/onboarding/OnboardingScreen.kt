@@ -58,6 +58,7 @@ import dev.yantra.raidos.bike.link.BikePairing
 import dev.yantra.raidos.bike.link.Intercom
 import dev.yantra.raidos.bridge.dnd.RideDnd
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
+import dev.yantra.raidos.bridge.sos.EmergencyContactsCard
 import dev.yantra.raidos.core.designsystem.DisplayText
 import dev.yantra.raidos.core.designsystem.IconTile
 import dev.yantra.raidos.core.designsystem.MonoLabel
@@ -482,31 +483,13 @@ private fun PermissionRow(icon: ImageVector, title: String, reason: String, on: 
 
 @Composable
 private fun ContactsStep(data: DataLayer, save: SaveSlot) {
-    var phones by rememberSaveable { mutableStateOf("") }
-    var saved by remember { mutableStateOf("") }
-    val sms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    LaunchedEffect(Unit) {
-        saved = data.emergencyPhones().joinToString(", ")
-        if (phones.isEmpty()) phones = saved
-    }
-    save.action = {
-        // Unchanged numbers are already saved; re-saving would ask for SMS again for nothing.
-        if (phones.isNotBlank() && phones != saved) {
-            data.setEmergencyPhones(phones.split(','))
-            sms.launch(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE))
-        }
-    }
+    // The card saves each change as it happens, so Done has nothing left to save.
+    save.action = {}
     StepTitle(
         "Emergency contacts",
-        "Hold SOS and RaidOS texts these numbers your location after a 10 second countdown.",
+        "Hold SOS and RaidOS texts these contacts your location after a 10 second countdown.",
     )
-    OutlinedTextField(
-        value = phones,
-        onValueChange = { phones = it },
-        label = { Text("Phone numbers, separated by commas") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    EmergencyContactsCard(data)
     RaidCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(RaidIcons.Cloud, RaidColors.TextMuted)

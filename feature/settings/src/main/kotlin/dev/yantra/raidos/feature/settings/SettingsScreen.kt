@@ -47,6 +47,7 @@ import dev.yantra.raidos.bike.link.BikePairing
 import dev.yantra.raidos.bike.link.Intercom
 import dev.yantra.raidos.bridge.dnd.RideDnd
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
+import dev.yantra.raidos.bridge.sos.EmergencyContactsCard
 import dev.yantra.raidos.core.designsystem.Appearance
 import dev.yantra.raidos.core.designsystem.AppearancePrefs
 import dev.yantra.raidos.core.designsystem.DisplayText

@@ -1,4 +1,4 @@
-package dev.yantra.raidos.feature.settings
+package dev.yantra.raidos.bridge.sos
 
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -64,13 +64,13 @@ private data class Contact(val name: String, val phone: String)
 
 /**
  * Emergency contacts: one row each with delete and a drag handle, the first row first in line;
- * add from the contact book, or type a number.
+ * add from the contact book, or type a number. Every change is saved at once; used in Settings and setup.
  *
  * Args:
  *     data: Storage.
  */
 @Composable
-internal fun EmergencyContactsCard(data: DataLayer) {
+fun EmergencyContactsCard(data: DataLayer) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val contacts = remember { mutableStateListOf<Contact>() }

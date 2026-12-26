@@ -6,5 +6,6 @@ dependencies {
     implementation(project(":bike:link"))
     implementation(project(":bridge:notifications"))
     implementation(project(":bridge:dnd"))
+    implementation(project(":bridge:sos"))
     implementation(libs.androidx.activity.compose)
 }
