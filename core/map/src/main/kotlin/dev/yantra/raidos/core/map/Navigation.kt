@@ -1,9 +1,11 @@
 package dev.yantra.raidos.core.map
 
+import android.app.Activity
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.yantra.raidos.core.model.LatLng
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The three navigation providers the user can switch between in Settings. */
 enum class NavProviderId { GoogleMapsApp, GoogleInApp, Osm }
@@ -59,20 +61,51 @@ interface PlaceSearch {
     suspend fun suggest(query: String, near: LatLng?): List<Place>
 }
 
-/** Live turn-by-turn for one route. */
+/** Live turn-by-turn for one route; progress is published on [NavFeed]. */
 interface Guidance {
-    /** Next maneuver, updated as the rider moves; completes on arrival or cancel. */
-    val maneuvers: Flow<Maneuver>
-
     /**
-     * Starts guidance.
+     * Routes to a place and starts guidance.
      *
      * Args:
+     *     activity: Hosts any dialog the provider must show first, such as its terms.
      *     destination: Where to go.
+     *
+     * Returns:
+     *     Null once guidance runs, otherwise why it could not start, for the rider to read.
      */
-    suspend fun start(destination: Place)
+    suspend fun start(activity: Activity, destination: Place): String?
 
     suspend fun stop()
+}
+
+/** What an in-app provider is doing right now; the ride service sends [maneuver] to the cluster. */
+object NavFeed {
+    val active = MutableStateFlow(false)
+    val maneuver = MutableStateFlow<Maneuver?>(null)
+}
+
+/** Builds a provider that lives in an on-demand module, which the app loads by class name. */
+interface NavProviderFactory {
+    /**
+     * Returns:
+     *     The provider, or null when it is not configured (for example a missing API key).
+     */
+    fun create(context: Context): NavProvider?
+}
+
+/** The rider's provider choice, kept across launches. */
+object NavPrefs {
+    private const val PREFS = "nav"
+    private const val KEY = "provider"
+
+    fun get(context: Context): NavProviderId = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(KEY, null)
+        ?.let { runCatching { NavProviderId.valueOf(it) }.getOrNull() }
+        ?: NavProviderId.GoogleMapsApp
+
+    fun set(context: Context, id: NavProviderId) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, id.name).apply()
+    }
 }
 
 /**
@@ -107,4 +140,34 @@ interface NavProvider {
     val search: PlaceSearch
     val guidance: Guidance
     val map: MapSurface
+}
+
+/**
+ * Google Cloud credentials the rider types into Settings, kept in app-private storage.
+ *
+ * The Maps API key drives the Google navigation provider; the OAuth client ID is for Drive sync.
+ */
+object GoogleCloudKeys {
+    private const val PREFS = "google_cloud"
+    private const val MAPS_KEY = "maps_api_key"
+    private const val CLIENT_ID = "oauth_client_id"
+
+    fun mapsApiKey(context: Context): String? = read(context, MAPS_KEY)
+
+    fun oauthClientId(context: Context): String? = read(context, CLIENT_ID)
+
+    /**
+     * Args:
+     *     mapsApiKey: Maps API key; blank clears it.
+     *     oauthClientId: OAuth client ID; blank clears it.
+     */
+    fun set(context: Context, mapsApiKey: String, oauthClientId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(MAPS_KEY, mapsApiKey.trim())
+            .putString(CLIENT_ID, oauthClientId.trim())
+            .apply()
+    }
+
+    private fun read(context: Context, key: String) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)?.takeIf { it.isNotBlank() }
 }

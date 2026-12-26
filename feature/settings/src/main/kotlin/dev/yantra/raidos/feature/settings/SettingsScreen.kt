@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -57,6 +58,8 @@ import dev.yantra.raidos.core.designsystem.RaidCard
 import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.RaidIcons
 import dev.yantra.raidos.core.designsystem.Segmented
+import dev.yantra.raidos.core.map.GoogleCloudKeys
+import dev.yantra.raidos.core.map.NavProviderId
 import dev.yantra.raidos.data.repo.DataLayer
 import kotlinx.coroutines.launch
 
@@ -75,6 +78,10 @@ private val pairPermissions = arrayOf(
  *     onBikePaired: Called after the bike is paired, to connect to it.
  *     onEditBike: Opens the bike details step of setup.
  *     onPickIntercom: Opens the intercom step of setup.
+ *     navChoice: The navigation provider in use.
+ *     navStatus: Why that provider is not ready, if it is not.
+ *     onNavChoice: Switches navigation provider.
+ *     onKeysSaved: Called after the Google Cloud keys change.
  */
 @Composable
 fun SettingsScreen(
@@ -82,6 +89,10 @@ fun SettingsScreen(
     onBikePaired: () -> Unit,
     onEditBike: () -> Unit,
     onPickIntercom: () -> Unit,
+    navChoice: NavProviderId,
+    navStatus: String?,
+    onNavChoice: (NavProviderId) -> Unit,
+    onKeysSaved: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -165,6 +176,28 @@ fun SettingsScreen(
             onSelect = { AppearancePrefs.set(context, Appearance.entries[it]) },
         )
 
+        MonoLabel("Navigation", Modifier.padding(top = 8.dp), icon = RaidIcons.Nav)
+        // shortcut: OSM is left out until its routing and guidance engine exists.
+        val providers = listOf(NavProviderId.GoogleMapsApp, NavProviderId.GoogleInApp)
+        Segmented(
+            listOf("Google Maps app", "Inside RaidOS"),
+            providers.indexOf(navChoice).coerceAtLeast(0),
+            onSelect = { onNavChoice(providers[it]) },
+        )
+        Text(
+            navStatus ?: if (navChoice == NavProviderId.GoogleInApp) {
+                "Google's map and turn-by-turn run inside RaidOS"
+            } else {
+                "Routes open in Google Maps; RaidOS reads its directions"
+            },
+            color = if (navStatus != null) RaidColors.Warn else RaidColors.TextMuted,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+
+        MonoLabel("Google Cloud", Modifier.padding(top = 8.dp))
+        GoogleCloudCard(onKeysSaved)
+
         MonoLabel("Riding", Modifier.padding(top = 8.dp))
         RaidCard(padding = 0.dp) {
             SettingRow(
@@ -210,6 +243,54 @@ fun SettingsScreen(
         MonoLabel("Safety", Modifier.padding(top = 8.dp))
         EmergencyContactsCard(data)
         Spacer(Modifier.height(110.dp))
+    }
+}
+
+/** Maps API key and OAuth client ID, typed in so a build needs no local.properties. */
+@Composable
+private fun GoogleCloudCard(onSaved: () -> Unit) {
+    val context = LocalContext.current
+    // Plain remember: rememberSaveable would copy the key into the saved-state bundle.
+    var mapsKey by remember { mutableStateOf(GoogleCloudKeys.mapsApiKey(context).orEmpty()) }
+    var clientId by remember { mutableStateOf(GoogleCloudKeys.oauthClientId(context).orEmpty()) }
+    var saved by remember { mutableStateOf(false) }
+    val secret = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+    RaidCard(padding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = mapsKey,
+                onValueChange = {
+                    mapsKey = it
+                    saved = false
+                },
+                label = { Text("Maps API key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = secret,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = clientId,
+                onValueChange = {
+                    clientId = it
+                    saved = false
+                },
+                label = { Text("OAuth client ID (Drive sync)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Kept on this phone only. A changed Maps key reaches navigation after RaidOS restarts.",
+                color = RaidColors.TextMuted,
+                fontSize = 12.sp,
+            )
+            TextButton(onClick = {
+                GoogleCloudKeys.set(context, mapsKey, clientId)
+                saved = true
+                onSaved()
+            }) { Text(if (saved) "Saved" else "Save") }
+        }
     }
 }
 

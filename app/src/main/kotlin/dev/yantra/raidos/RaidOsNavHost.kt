@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -71,6 +72,7 @@ fun RaidOsNavHost() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: Routes.HOME
     val openRide: (String) -> Unit = { id -> nav.navigate("history/$id") }
+    val navProvider by graph.nav.collectAsStateWithLifecycle()
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {
@@ -93,9 +95,15 @@ fun RaidOsNavHost() {
                 )
             }
             composable(Routes.HOME) {
-                HomeScreen(data, graph.map, onRide = openRide, onParking = {
-                    nav.navigate(Routes.PARKING)
-                }, modifier = content)
+                HomeScreen(
+                    data,
+                    graph.map,
+                    onRide = openRide,
+                    onParking = { nav.navigate(Routes.PARKING) },
+                    nav = navProvider,
+                    onRoute = { nav.navigate(Routes.RIDE) { launchSingleTop = true } },
+                    modifier = content,
+                )
             }
             composable(Routes.RIDE) {
                 RideScreen(
@@ -104,6 +112,7 @@ fun RaidOsNavHost() {
                     mapsManeuvers,
                     onParking = { nav.navigate(Routes.PARKING) },
                     onRide = openRide,
+                    nav = navProvider,
                     modifier = content,
                 )
             }
@@ -144,6 +153,10 @@ fun RaidOsNavHost() {
                     onBikePaired = { RideService.connect(context) },
                     onEditBike = { nav.navigate("setup/2") },
                     onPickIntercom = { nav.navigate("setup/3") },
+                    navChoice = graph.navChoice.collectAsStateWithLifecycle().value,
+                    navStatus = graph.navStatus.collectAsStateWithLifecycle().value,
+                    onNavChoice = graph::chooseNav,
+                    onKeysSaved = graph::keysChanged,
                     modifier = content,
                 )
             }

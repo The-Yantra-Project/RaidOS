@@ -11,4 +11,10 @@
         <dist:fusing dist:include="true" />
     </dist:module>
 
+    <application>
+        <service
+            android:name=".NavUpdatesService"
+            android:exported="false" />
+    </application>
+
 </manifest>

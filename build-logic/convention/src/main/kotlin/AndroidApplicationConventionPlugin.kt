@@ -2,6 +2,7 @@ import com.android.build.api.dsl.ApplicationExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.dependencies
 
 /**
  * The RaidOS app module.
@@ -29,6 +30,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             compileOptions {
                 sourceCompatibility = RaidOs.JAVA_VERSION
                 targetCompatibility = RaidOs.JAVA_VERSION
+                // The Google Navigation SDK needs java.time and NIO on every module that sees it.
+                isCoreLibraryDesugaringEnabled = true
             }
             buildTypes {
                 getByName("debug") {
@@ -43,5 +46,6 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         }
         configureKotlinJvmTarget()
         addComposeDependencies()
+        dependencies { add("coreLibraryDesugaring", libs.lib("desugar-jdk-libs-nio")) }
     }
 }

@@ -1,9 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("raidos.android.application")
 }
 
+val localProperties = Properties().also { p ->
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { p.load(it) }
+}
+
 android {
     dynamicFeatures += setOf(":nav:google")
+    defaultConfig {
+        manifestPlaceholders["MAPS_API_KEY"] = localProperties.getProperty("MAPS_API_KEY", "")
+    }
 }
 
 dependencies {

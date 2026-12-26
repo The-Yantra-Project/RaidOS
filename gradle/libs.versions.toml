@@ -14,6 +14,8 @@ room = "2.8.5"
 work = "2.12.0"
 play-services-location = "21.4.0"
 feature-delivery = "2.1.0"
+navigation-sdk = "8.2.0"
+desugar-nio = "2.1.5"
 profileinstaller = "1.4.1"
 junit = "4.13.2"
 robolectric = "4.18.1"
@@ -49,6 +51,8 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
+google-navigation = { module = "com.google.android.libraries.navigation:navigation", version.ref = "navigation-sdk" }
+desugar-jdk-libs-nio = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar-nio" }
 play-feature-delivery = { module = "com.google.android.play:feature-delivery-ktx", version.ref = "feature-delivery" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }

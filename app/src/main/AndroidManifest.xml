@@ -7,6 +7,11 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- Build-time fallback for the Maps API key typed in Settings. Not Google's own meta-data name,
+             because the SDK gets the key from NavigationApi.setApiKey and must not see two. -->
+        <meta-data
+            android:name="dev.yantra.raidos.MAPS_API_KEY"
+            android:value="${MAPS_API_KEY}" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

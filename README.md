@@ -52,7 +52,7 @@ If detect-secrets flags a false positive, mark it in the baseline:
 uv run detect-secrets audit .secrets.baseline
 ```
 
-Secrets such as the Google Maps API key go in `local.properties`, which is git-ignored.
+The Google Maps API key and the OAuth client ID are typed into the app under Settings → Google Cloud and stay on the phone. For a build that should carry a default key, put `MAPS_API_KEY=…` in `local.properties`, which is git-ignored; a key typed in the app wins.
 
 ## Versioning and releases
 

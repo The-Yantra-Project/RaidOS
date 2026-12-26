@@ -18,11 +18,14 @@ class AndroidDynamicFeatureConventionPlugin : Plugin<Project> {
             compileOptions {
                 sourceCompatibility = RaidOs.JAVA_VERSION
                 targetCompatibility = RaidOs.JAVA_VERSION
+                // The Google Navigation SDK needs java.time and NIO on every module that sees it.
+                isCoreLibraryDesugaringEnabled = true
             }
         }
         configureKotlinJvmTarget()
         dependencies {
             add("implementation", project(":app"))
+            add("coreLibraryDesugaring", libs.lib("desugar-jdk-libs-nio"))
         }
     }
 }

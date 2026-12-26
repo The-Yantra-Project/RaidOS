@@ -3,10 +3,12 @@ package dev.yantra.raidos.feature.ride
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,9 +34,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,8 +60,12 @@ import dev.yantra.raidos.core.designsystem.RaidColors
 import dev.yantra.raidos.core.designsystem.RaidIcons
 import dev.yantra.raidos.core.map.MapContent
 import dev.yantra.raidos.core.map.MapSurface
+import dev.yantra.raidos.core.map.NavProvider
+import dev.yantra.raidos.core.map.Place
 import dev.yantra.raidos.data.repo.DataLayer
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
 
@@ -70,6 +78,8 @@ private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
  *     map: The map provider.
  *     onRide: Opens a ride by id.
  *     onParking: Opens "Where did I park".
+ *     nav: The in-app navigation provider; null routes through the Google Maps app.
+ *     onRoute: Opens the Ride tab once in-app guidance has started.
  */
 @Composable
 fun HomeScreen(
@@ -77,9 +87,13 @@ fun HomeScreen(
     map: MapSurface,
     onRide: (String) -> Unit,
     onParking: () -> Unit,
+    nav: NavProvider?,
+    onRoute: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val scope = rememberCoroutineScope()
     val locale = LocalLocale.current.platformLocale
     val rides by remember { data.finishedRides() }.collectAsStateWithLifecycle(emptyList())
     val parking by remember { data.latestParking() }.collectAsStateWithLifecycle(null)
@@ -92,6 +106,35 @@ fun HomeScreen(
     val bike = liveBike()
     val fix = rememberFix()
     var query by rememberSaveable { mutableStateOf("") }
+    var suggestions by remember { mutableStateOf(emptyList<Place>()) }
+    var routeError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query, nav) {
+        suggestions = emptyList()
+        if (nav == null || query.trim().length < MIN_QUERY) return@LaunchedEffect
+        delay(SEARCH_DEBOUNCE_MS) // one paid request per pause in typing, not per key
+        suggestions = runCatching { nav.search.suggest(query.trim(), fix?.position) }.getOrDefault(emptyList())
+    }
+    fun go(place: Place?) {
+        val provider = nav ?: return
+        if (place == null || activity == null) {
+            routeError = "Nothing found"
+            return
+        }
+        scope.launch {
+            routeError = provider.guidance.start(activity, place)
+            if (routeError == null) {
+                query = ""
+                onRoute()
+            }
+        }
+    }
+    fun search(text: String) {
+        if (nav == null) {
+            navigateTo(context, text)
+        } else {
+            scope.launch { go(runCatching { nav.search.suggest(text, fix?.position) }.getOrNull()?.firstOrNull()) }
+        }
+    }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { navigateTo(context, it) }
     }
@@ -105,11 +148,15 @@ fun HomeScreen(
 
     Column(modifier.fillMaxSize().background(RaidColors.Ground).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(320.dp)) {
-            map.Map(MapContent(me = fix?.position, bike = parking?.position), Modifier.fillMaxSize())
+            // Google's terms want its search results on its own map, so Home follows the provider.
+            (nav?.map ?: map).Map(MapContent(me = fix?.position, bike = parking?.position), Modifier.fillMaxSize())
             Column(Modifier.padding(16.dp)) {
                 TextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        routeError = null
+                    },
                     placeholder = { Text("Search your next destination") },
                     leadingIcon = { Icon(RaidIcons.Search, contentDescription = null) },
                     trailingIcon = {
@@ -130,7 +177,9 @@ fun HomeScreen(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
-                        if (query.isNotBlank()) navigateTo(context, query)
+                        if (query.isNotBlank()) {
+                            suggestions.firstOrNull()?.let(::go) ?: search(query.trim())
+                        }
                     }),
                     shape = RoundedCornerShape(28.dp),
                     colors = TextFieldDefaults.colors(
@@ -141,30 +190,44 @@ fun HomeScreen(
                     ),
                     modifier = Modifier.fillMaxWidth().border(1.dp, RaidColors.Outline, RoundedCornerShape(28.dp)),
                 )
-                Row(
-                    Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        "Petrol pump" to RaidIcons.Fuel,
-                        "TVS service centre" to RaidIcons.Garage,
-                    ).forEach { (label, icon) ->
-                        AssistChip(
-                            onClick = { navigateTo(context, label) },
-                            label = { Text(label) },
-                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            colors = AssistChipDefaults.assistChipColors(containerColor = RaidColors.Surface),
-                        )
-                    }
-                    if (parking != null) {
-                        AssistChip(
-                            onClick = onParking,
-                            label = { Text("My bike") },
-                            leadingIcon = {
-                                Icon(RaidIcons.Pin, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            colors = AssistChipDefaults.assistChipColors(containerColor = RaidColors.Surface),
-                        )
+                routeError?.let {
+                    val at = Modifier.padding(start = 16.dp, top = 6.dp)
+                    Text(it, color = RaidColors.Warn, fontSize = 13.sp, modifier = at)
+                }
+                if (suggestions.isNotEmpty()) {
+                    Suggestions(suggestions, ::go)
+                } else {
+                    Row(
+                        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(
+                            "Petrol pump" to RaidIcons.Fuel,
+                            "TVS service centre" to RaidIcons.Garage,
+                        ).forEach { (label, icon) ->
+                            AssistChip(
+                                onClick = { search(label) },
+                                label = { Text(label) },
+                                leadingIcon = {
+                                    Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = RaidColors.Surface),
+                            )
+                        }
+                        if (parking != null) {
+                            AssistChip(
+                                onClick = onParking,
+                                label = { Text("My bike") },
+                                leadingIcon = {
+                                    Icon(
+                                        RaidIcons.Pin,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                colors = AssistChipDefaults.assistChipColors(containerColor = RaidColors.Surface),
+                            )
+                        }
                     }
                 }
             }
@@ -322,3 +385,19 @@ private fun FuelAndTrips(
         }
     }
 }
+
+@Composable
+private fun Suggestions(places: List<Place>, onPick: (Place) -> Unit) {
+    RaidCard(Modifier.padding(top = 8.dp), padding = 0.dp) {
+        places.take(MAX_SUGGESTIONS).forEach { place ->
+            Column(Modifier.fillMaxWidth().clickable { onPick(place) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(place.title, color = RaidColors.Text, fontSize = 15.sp, maxLines = 1)
+                place.subtitle?.let { Text(it, color = RaidColors.TextMuted, fontSize = 12.sp, maxLines = 1) }
+            }
+        }
+    }
+}
+
+private const val MIN_QUERY = 3
+private const val SEARCH_DEBOUNCE_MS = 400L
+private const val MAX_SUGGESTIONS = 4

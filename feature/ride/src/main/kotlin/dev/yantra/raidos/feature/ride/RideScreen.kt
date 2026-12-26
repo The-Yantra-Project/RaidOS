@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,8 @@ import dev.yantra.raidos.core.map.Maneuver
 import dev.yantra.raidos.core.map.ManeuverType
 import dev.yantra.raidos.core.map.MapContent
 import dev.yantra.raidos.core.map.MapSurface
+import dev.yantra.raidos.core.map.NavFeed
+import dev.yantra.raidos.core.map.NavProvider
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.garage.nextService
 import java.time.Instant
@@ -65,6 +68,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 // shortcut: redline and scale from the Raider 125's spec sheet, not read from the bike; recheck after the capture.
 private const val RPM_MAX = 10_000
@@ -80,6 +84,7 @@ private const val RPM_SEGMENTS = 20
  *     maneuvers: The next turn from navigation, null when none.
  *     onParking: Opens "Where did I park".
  *     onRide: Opens a ride by id.
+ *     nav: The in-app navigation provider, if one is loaded.
  */
 @Composable
 fun RideScreen(
@@ -88,15 +93,51 @@ fun RideScreen(
     maneuvers: Flow<Maneuver?>,
     onParking: () -> Unit,
     onRide: (String) -> Unit,
+    nav: NavProvider?,
     modifier: Modifier = Modifier,
 ) {
     val bike = liveBike()
+    val navigating by NavFeed.active.collectAsStateWithLifecycle()
+    val route = nav?.takeIf { navigating }
+    val scope = rememberCoroutineScope()
+    val endRoute: () -> Unit = { scope.launch { route?.guidance?.stop() } }
     if (bike.link == LinkState.Ready) {
         val maneuver by remember { maneuvers }.collectAsStateWithLifecycle(null)
-        RideConnected(bike, maneuver, map, onParking, modifier)
+        // Google's map draws its own turn header, so ours would repeat it.
+        RideConnected(
+            bike,
+            maneuver.takeIf { route == null },
+            route?.map ?: map,
+            onParking,
+            modifier,
+            endRoute.takeIf {
+                route !=
+                    null
+            },
+        )
+    } else if (route != null) {
+        Box(modifier.fillMaxSize()) {
+            route.map.Map(MapContent(), Modifier.fillMaxSize())
+            EndRoute(endRoute, Modifier.align(Alignment.BottomEnd).padding(16.dp))
+        }
     } else {
         BikeOff(data, bike.link, onParking, onRide, modifier)
     }
+}
+
+@Composable
+private fun EndRoute(onClick: () -> Unit, modifier: Modifier) {
+    Text(
+        "End route",
+        color = RaidColors.OnSos,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(RaidColors.Sos)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    )
 }
 
 @Composable
@@ -106,6 +147,7 @@ private fun RideConnected(
     map: MapSurface,
     onParking: () -> Unit,
     modifier: Modifier,
+    onEndRoute: (() -> Unit)?,
 ) {
     val fix = rememberFix(SamplingProfile.Ride)
     val (_, _, modeColor) = modeLook(bike.rideMode)
@@ -117,6 +159,7 @@ private fun RideConnected(
                 Modifier.fillMaxSize(),
             )
             maneuver?.let { TurnCard(it, Modifier.padding(16.dp)) }
+            onEndRoute?.let { EndRoute(it, Modifier.align(Alignment.BottomEnd).padding(16.dp)) }
         }
         Row(Modifier.fillMaxWidth().background(RaidColors.Surface)) {
             // The coloured edge makes Eco and Power tell apart at a glance.
