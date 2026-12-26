@@ -131,6 +131,8 @@ class RideService : LifecycleService() {
         val frame = f.frame
         BikeLive.onFrame(frame)
         if (frame is BikeFrame.Ride && frame.odometerTenthKm > 0) garage.setBikeOdometerKm(frame.odometerTenthKm / 10.0)
+        if (frame is BikeFrame.Ride) garage.setBikeReadings(frame.fuelBars, null)
+        if (frame is BikeFrame.Economy) garage.setBikeReadings(null, frame.tripBTenthKm)
         if (frame is BikeFrame.Ride && engineOn != frame.rpm > 0) {
             engineOn = frame.rpm > 0
             events.send(if (frame.rpm > 0) TripEvent.EngineOn(f.atMs) else TripEvent.EngineOff(f.atMs))

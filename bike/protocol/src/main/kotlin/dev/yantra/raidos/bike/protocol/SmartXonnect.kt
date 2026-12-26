@@ -89,6 +89,9 @@ object SmartXonnect {
 
             0x18 -> BikeFrame.Engine(batteryTenthV = u(frame, 11), engineTempC = u(frame, 8))
 
+            // shortcut: trip B bytes are from Disha, not our own capture; confirm on the bike.
+            0x19 -> BikeFrame.Economy(tripBTenthKm = be(frame, 8, 2))
+
             else -> null
         }
     }
@@ -143,6 +146,11 @@ sealed interface BikeFrame {
     }
 
     /** Type `18`: battery voltage and engine temperature. Not yet confirmed on our bike. */
+    // Trip meter B, in tenths of a km; shown live, not stored per ride.
+    data class Economy(val tripBTenthKm: Int) : BikeFrame {
+        override fun samples(tMs: Long) = emptyList<BikeSample>()
+    }
+
     data class Engine(val batteryTenthV: Int, val engineTempC: Int) : BikeFrame {
         override fun samples(tMs: Long) = listOf(
             BikeSample(tMs, BikeChannel.BatteryMv.id, batteryTenthV * 100),

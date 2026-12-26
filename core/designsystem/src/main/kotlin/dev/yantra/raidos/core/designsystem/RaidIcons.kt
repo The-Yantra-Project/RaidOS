@@ -75,6 +75,9 @@ object RaidIcons {
     val Turn: ImageVector by lazy { stroke("Turn", "M6 20v-7a4 4 0 0 1 4-4h9", "M15 5l4 4-4 4") }
     val Target: ImageVector by lazy { stroke("Target", circle(12f, 12f, 4f), "M12 2v3M12 19v3M2 12h3M19 12h3") }
     val Download: ImageVector by lazy { stroke("Download", "M12 4v11M7 10l5 5 5-5M5 20h14") }
+    val Trash: ImageVector by lazy { stroke("Trash", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6") }
+    val Drag: ImageVector by lazy { stroke("Drag", "M5 8h14M5 12h14M5 16h14") }
+    val Contacts: ImageVector by lazy { stroke("Contacts", circle(12f, 9f, 3.5f), "M5 20a7 7 0 0 1 14 0") }
 
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} $cy a$r $r 0 1 0 ${2 * r} 0 a$r $r 0 1 0 ${-2 * r} 0"

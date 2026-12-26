@@ -80,15 +80,22 @@ interface Guidance {
  *
  * Attributes:
  *     routes: Lines to draw, such as ride tracks.
- *     markers: Points to mark, such as the parking spot.
+ *     me: Where the rider is, drawn as a position symbol.
+ *     meBearingDeg: Heading while moving, which turns the position symbol into an arrow.
+ *     bike: Where the bike is parked, drawn as a bike symbol.
  */
-data class MapContent(val routes: List<List<LatLng>> = emptyList(), val markers: List<LatLng> = emptyList())
+data class MapContent(
+    val routes: List<List<LatLng>> = emptyList(),
+    val me: LatLng? = null,
+    val meBearingDeg: Float? = null,
+    val bike: LatLng? = null,
+)
 
 /** Map surface; each provider draws with its own SDK. */
 interface MapSurface {
     /**
      * Args:
-     *     content: Routes and markers to draw.
+     *     content: Routes and symbols to draw.
      */
     @Composable
     fun Map(content: MapContent, modifier: Modifier)

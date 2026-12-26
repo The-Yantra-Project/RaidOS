@@ -1,6 +1,7 @@
 package dev.yantra.raidos.data.repo
 
 import android.content.Context
+import dev.yantra.raidos.core.model.EmergencyContact
 import dev.yantra.raidos.core.model.LatLng
 import dev.yantra.raidos.core.model.ParkingSpot
 import dev.yantra.raidos.core.model.RideSamples
@@ -105,28 +106,50 @@ class DataLayer(private val context: Context) {
     /** Emergency contacts' phone numbers, in order. */
     suspend fun emergencyPhones(): List<String> = database.contacts().all().map { it.phone }
 
+    /** Emergency contacts with their names, in the order SOS should use them. */
+    suspend fun emergencyContacts(): List<EmergencyContact> =
+        database.contacts().all().map { EmergencyContact(it.sync.meta(), it.name, it.phone) }
+
     /**
      * Replaces the emergency contacts.
      *
      * Args:
-     *     phones: Phone numbers, in the order SOS should use them.
+     *     contacts: Name and phone number pairs, in the order SOS should use them. A blank name
+     *         shows the number instead.
      */
-    suspend fun setEmergencyPhones(phones: List<String>) {
+    suspend fun setEmergencyContacts(contacts: List<Pair<String, String>>) {
         val now = System.currentTimeMillis()
         val dao = database.contacts()
-        val keep = phones.map { it.filter { c -> c.isDigit() || c == '+' } }.filter { it.isNotEmpty() }.distinct()
-        dao.all().filter { it.phone !in keep }.forEach { dao.markDeleted(it.sync.id, now, deviceId) }
+        val keep = contacts
+            .map { (name, phone) -> name.trim() to phone.filter { c -> c.isDigit() || c == '+' } }
+            .filter { it.second.isNotEmpty() }
+            .distinctBy { it.second }
+        val phones = keep.map { it.second }
+        dao.all().filter { it.phone !in phones }.forEach { dao.markDeleted(it.sync.id, now, deviceId) }
         // Keyed by the number, so saving the same list again on any phone yields the same rows.
-        keep.forEachIndexed { i, phone ->
+        keep.forEachIndexed { i, (name, phone) ->
             dao.upsert(
                 EmergencyContactEntity(
                     SyncColumns("phone:$phone", now, deviceId),
-                    name = phone,
+                    name = name.ifEmpty { phone },
                     phone = phone,
                     position = i,
                 ),
             )
         }
+    }
+
+    /**
+     * Replaces the emergency contacts from bare numbers, keeping the names of numbers already saved.
+     *
+     * Args:
+     *     phones: Phone numbers, in the order SOS should use them.
+     */
+    suspend fun setEmergencyPhones(phones: List<String>) {
+        val names = database.contacts().all().associate { it.phone to it.name }
+        setEmergencyContacts(
+            phones.map { it.filter { c -> c.isDigit() || c == '+' } }.map { (names[it] ?: it) to it },
+        )
     }
 
     /** Fuel log, service, expenses and documents. */

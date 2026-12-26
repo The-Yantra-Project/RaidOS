@@ -28,6 +28,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +84,11 @@ fun HomeScreen(
     val rides by remember { data.finishedRides() }.collectAsStateWithLifecycle(emptyList())
     val parking by remember { data.latestParking() }.collectAsStateWithLifecycle(null)
     val name by remember { data.garage.bikeName }.collectAsStateWithLifecycle("Raider")
+    val odometer by remember { data.garage.odometerKm }.collectAsStateWithLifecycle(0.0)
+    val fuel by remember { data.garage.fuel }.collectAsStateWithLifecycle(emptyList())
+    val savedBars by remember { data.garage.bikeFuelBars }.collectAsStateWithLifecycle(null)
+    val savedTripB by remember { data.garage.bikeTripBTenthKm }.collectAsStateWithLifecycle(null)
+    val tripAFrom by remember { data.garage.tripAFromKm }.collectAsStateWithLifecycle(null)
     val bike = liveBike()
     val fix = rememberFix()
     var query by rememberSaveable { mutableStateOf("") }
@@ -97,7 +105,7 @@ fun HomeScreen(
 
     Column(modifier.fillMaxSize().background(RaidColors.Ground).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().height(320.dp)) {
-            map.Map(MapContent(markers = listOfNotNull(fix?.position, parking?.position)), Modifier.fillMaxSize())
+            map.Map(MapContent(me = fix?.position, bike = parking?.position), Modifier.fillMaxSize())
             Column(Modifier.padding(16.dp)) {
                 TextField(
                     value = query,
@@ -172,6 +180,15 @@ fun HomeScreen(
                     StatusDot("Bike off", RaidColors.TextMuted)
                 }
             }
+            val live = bike.link == LinkState.Ready
+            FuelAndTrips(
+                bars = (if (live) bike.fuelBars else null) ?: savedBars,
+                live = live && bike.fuelBars != null,
+                tripAKm = tripAFrom?.let { (odometer - it).coerceAtLeast(0.0) },
+                tripBKm = ((if (live) bike.tripBTenthKm else null) ?: savedTripB)?.div(10.0),
+                tripFKm = fuel.firstOrNull()?.let { (odometer - it.odometerKm).coerceAtLeast(0.0) },
+                onResetA = { data.garage.resetTripA(odometer) },
+            )
             RaidCard(hero = true, padding = 16.dp) {
                 MonoLabel("Last 7 days", icon = RaidIcons.Trend)
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
@@ -216,5 +233,92 @@ private fun WeekStat(label: String, value: String, modifier: Modifier) {
     Column(modifier.background(RaidColors.SurfaceRaised, RoundedCornerShape(10.dp)).padding(10.dp)) {
         MonoLabel(label)
         Text(value, color = RaidColors.Text, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/**
+ * Fuel gauge from the bike's five bars, and trip meters A, B and F.
+ *
+ * Args:
+ *     bars: Fuel bars 0 to 5, live or last seen; null before the bike ever reported.
+ *     live: Whether [bars] comes from the bike right now.
+ *     tripAKm: Trip A, counted by the app from the last reset.
+ *     tripBKm: Trip B, as the bike reports it.
+ *     tripFKm: Distance since the last fuel fill.
+ *     onResetA: Starts trip A again from the current odometer.
+ */
+@Composable
+private fun FuelAndTrips(
+    bars: Int?,
+    live: Boolean,
+    tripAKm: Double?,
+    tripBKm: Double?,
+    tripFKm: Double?,
+    onResetA: () -> Unit,
+) {
+    val locale = LocalLocale.current.platformLocale
+    val level = when {
+        bars == null -> RaidColors.TextMuted
+        bars <= 1 -> RaidColors.Sos
+        bars == 2 -> RaidColors.Warn
+        else -> RaidColors.Connected
+    }
+    RaidCard(padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MonoLabel("Fuel", icon = RaidIcons.Fuel, modifier = Modifier.weight(1f))
+            Text(
+                when {
+                    bars == null -> "No reading yet"
+                    live -> "$bars of 5 bars"
+                    else -> "$bars of 5 bars, last seen"
+                },
+                color = RaidColors.TextMuted,
+                fontSize = 13.sp,
+            )
+        }
+        Row(
+            Modifier.padding(top = 10.dp).fillMaxWidth().semantics(mergeDescendants = true) {
+                contentDescription = if (bars == null) "Fuel unknown" else "Fuel $bars of 5 bars"
+            },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            repeat(5) { i ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(14.dp)
+                        .background(
+                            if (bars != null && i < bars) level else RaidColors.SurfaceRaised,
+                            RoundedCornerShape(4.dp),
+                        ),
+                )
+            }
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WeekStat(
+                "Trip A",
+                tripAKm?.let {
+                    String.format(locale, "%.1f km", it)
+                } ?: "Not started",
+                Modifier.weight(1f),
+            )
+            WeekStat(
+                "Trip B",
+                tripBKm?.let {
+                    String.format(locale, "%.1f km", it)
+                } ?: "From bike",
+                Modifier.weight(1f),
+            )
+            WeekStat(
+                "Trip F",
+                tripFKm?.let {
+                    String.format(locale, "%.1f km", it)
+                } ?: "Log a fill",
+                Modifier.weight(1f),
+            )
+        }
+        TextButton(onClick = onResetA, modifier = Modifier.padding(top = 2.dp)) {
+            Text(if (tripAKm == null) "Start trip A" else "Reset trip A")
+        }
     }
 }

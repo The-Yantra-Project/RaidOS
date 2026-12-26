@@ -21,6 +21,7 @@ data class LiveBike(
     val rideMode: Int? = null,
     val avgKmpl: Int? = null,
     val batteryTenthV: Int? = null,
+    val tripBTenthKm: Int? = null,
 )
 
 /** Process-wide live bike state, written by the ride service and read by the screens. */
@@ -53,6 +54,8 @@ object BikeLive {
             is BikeFrame.State -> it.copy(gear = frame.gear)
 
             is BikeFrame.Engine -> it.copy(batteryTenthV = frame.batteryTenthV)
+
+            is BikeFrame.Economy -> it.copy(tripBTenthKm = frame.tripBTenthKm)
         }
     }
 }

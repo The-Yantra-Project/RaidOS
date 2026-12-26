@@ -28,6 +28,11 @@ class SmartXonnectTest {
     }
 
     @Test
+    fun `economy frame decodes trip B in tenths of a km`() {
+        assertEquals(BikeFrame.Economy(1_234), SmartXonnect.decode(fromBike(0x19, 8 to 0x04, 9 to 0xD2)))
+    }
+
+    @Test
     fun `ride frame decodes speed, odometer, fuel and rpm`() {
         val f = fromBike(
             0x10, 2 to 47, 3 to 0x01, 4 to 0x48, 5 to 0x6C, 6 to 4, 8 to 1, 13 to 56, 16 to 0x10,
@@ -53,6 +58,6 @@ class SmartXonnectTest {
         assertNull(SmartXonnect.decode(good.copyOf().also { it[2] = 11 }))
         assertNull(SmartXonnect.decode(good.copyOf().also { it[0] = 0x5B }))
         assertNull(SmartXonnect.decode(good.copyOf(19)))
-        assertNull(SmartXonnect.decode(fromBike(0x19)))
+        assertNull(SmartXonnect.decode(fromBike(0x1A)))
     }
 }

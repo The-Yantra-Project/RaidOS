@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 private const val KEY_BIKE_ODOMETER = "bike_odometer_km"
+private const val KEY_FUEL_BARS = "bike_fuel_bars"
+private const val KEY_TRIP_B = "bike_trip_b_tenth_km"
+private const val KEY_TRIP_A_FROM = "trip_a_from_km"
 private const val KEY_SOLD_ON = "sold_on"
 private const val KEY_BIKE_NAME = "bike_name"
 private const val KEY_REGISTRATION = "registration"
@@ -129,6 +132,39 @@ class GarageStore internal constructor(
             prefs.edit().putFloat(KEY_BIKE_ODOMETER, km.toFloat()).apply()
         }
     }
+
+    /** Fuel bars (0 to 5) the bike last reported, so Home can show them with the bike off. */
+    val bikeFuelBars: Flow<Int?> get() = prefFlow(KEY_FUEL_BARS) { prefs.getInt(KEY_FUEL_BARS, -1).takeIf { it >= 0 } }
+
+    /** Trip B the bike last reported, in tenths of a km. */
+    val bikeTripBTenthKm: Flow<Int?> get() = prefFlow(KEY_TRIP_B) { prefs.getInt(KEY_TRIP_B, -1).takeIf { it >= 0 } }
+
+    /** Odometer reading trip A counts from, or null until it is first reset. */
+    val tripAFromKm: Flow<Double?> get() = prefFlow(KEY_TRIP_A_FROM) {
+        prefs.getFloat(KEY_TRIP_A_FROM, -1f).takeIf { it >= 0 }?.toDouble()
+    }
+
+    /**
+     * Remembers the bike's last fuel bars and trip B; null leaves a value as it was.
+     *
+     * Args:
+     *     fuelBars: Fuel bars, 0 to 5.
+     *     tripBTenthKm: Trip B, in tenths of a km.
+     */
+    fun setBikeReadings(fuelBars: Int?, tripBTenthKm: Int?) {
+        val e = prefs.edit()
+        if (fuelBars != null && fuelBars != prefs.getInt(KEY_FUEL_BARS, -1)) e.putInt(KEY_FUEL_BARS, fuelBars)
+        if (tripBTenthKm != null && tripBTenthKm != prefs.getInt(KEY_TRIP_B, -1)) e.putInt(KEY_TRIP_B, tripBTenthKm)
+        e.apply()
+    }
+
+    /**
+     * Starts trip A again from this odometer reading.
+     *
+     * Args:
+     *     odometerKm: The reading now.
+     */
+    fun resetTripA(odometerKm: Double) = prefs.edit().putFloat(KEY_TRIP_A_FROM, odometerKm.toFloat()).apply()
 
     /**
      * Logs a fill-up.

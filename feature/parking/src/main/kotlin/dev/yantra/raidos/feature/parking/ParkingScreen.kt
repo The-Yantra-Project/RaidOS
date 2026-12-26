@@ -70,7 +70,7 @@ fun ParkingScreen(data: DataLayer, map: MapSurface, onBack: () -> Unit, modifier
                 modifier = Modifier.padding(top = 8.dp),
             )
             map.Map(
-                MapContent(markers = listOf(s.position)),
+                MapContent(bike = s.position),
                 Modifier.padding(top = 16.dp).fillMaxWidth().height(280.dp).clip(RoundedCornerShape(16.dp)),
             )
             Button(

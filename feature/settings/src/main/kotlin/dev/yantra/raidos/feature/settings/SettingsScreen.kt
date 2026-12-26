@@ -89,20 +89,10 @@ fun SettingsScreen(
     var notificationsOn by remember { mutableStateOf(NotificationBridge.isEnabled(context)) }
     var dndAccess by remember { mutableStateOf(RideDnd.hasAccess(context)) }
     var dndAuto by remember { mutableStateOf(RideDnd.auto(context)) }
-    var phones by remember { mutableStateOf("") }
-    var contactsNote by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val name by remember { data.garage.bikeName }.collectAsStateWithLifecycle("Raider")
     val registration by remember { data.garage.registration }.collectAsStateWithLifecycle(null)
     var intercom by remember { mutableStateOf(Intercom.chosen(context)) }
-    LaunchedEffect(Unit) { phones = data.emergencyPhones().joinToString(", ") }
-    val smsPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (granted.values.any { !it }) {
-                contactsNote =
-                    "Without SMS and Phone permission SOS cannot text your contacts."
-            }
-        }
     LifecycleResumeEffect(Unit) {
         // Re-check after returning from system settings.
         notificationsOn = NotificationBridge.isEnabled(context)
@@ -217,44 +207,7 @@ fun SettingsScreen(
         }
 
         MonoLabel("Safety", Modifier.padding(top = 8.dp))
-        RaidCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(RaidIcons.Phone, RaidColors.Sos)
-                Text(
-                    "Emergency contacts get your location by text when you hold SOS.",
-                    color = RaidColors.TextMuted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-            OutlinedTextField(
-                value = phones,
-                onValueChange = { phones = it },
-                label = { Text("Phone numbers, separated by commas") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    scope.launch {
-                        data.setEmergencyPhones(phones.split(','))
-                        phones = data.emergencyPhones().joinToString(", ")
-                        contactsNote = "Saved. SOS texts your location to these numbers."
-                        smsPermission.launch(
-                            arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE),
-                        )
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RaidColors.Accent,
-                    contentColor = RaidColors.OnAccent,
-                ),
-                modifier = Modifier.padding(top = 10.dp).heightIn(min = 48.dp),
-            ) { Text("Save contacts") }
-            contactsNote?.let {
-                Text(it, color = RaidColors.TextMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
+        EmergencyContactsCard(data)
         Spacer(Modifier.height(110.dp))
     }
 }

@@ -111,7 +111,11 @@ private fun RideConnected(
     val (_, _, modeColor) = modeLook(bike.rideMode)
     Column(modifier.fillMaxSize().background(RaidColors.Ground)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            map.Map(MapContent(markers = listOfNotNull(fix?.position)), Modifier.fillMaxSize())
+            map.Map(
+                // Bearing is noise below walking pace, so the arrow shows only while moving.
+                MapContent(me = fix?.position, meBearingDeg = fix?.takeIf { it.speedMps > 1f }?.bearingDeg),
+                Modifier.fillMaxSize(),
+            )
             maneuver?.let { TurnCard(it, Modifier.padding(16.dp)) }
         }
         Row(Modifier.fillMaxWidth().background(RaidColors.Surface)) {
