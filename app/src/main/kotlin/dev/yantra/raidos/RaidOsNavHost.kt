@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import dev.yantra.raidos.bridge.actions.AppFeature
 import dev.yantra.raidos.core.designsystem.FloatingNavBar
 import dev.yantra.raidos.core.designsystem.NavTab
 import dev.yantra.raidos.core.designsystem.RaidColors
@@ -38,6 +40,7 @@ import dev.yantra.raidos.feature.ride.RideScreen
 import dev.yantra.raidos.feature.settings.SettingsScreen
 import dev.yantra.raidos.nav.notify.liveManeuvers
 import dev.yantra.raidos.service.ride.RideService
+import kotlinx.coroutines.flow.first
 
 private object Routes {
     const val HOME = "home"
@@ -62,9 +65,15 @@ private val tabs = listOf(
     NavTab(Routes.SETTINGS, "Settings", RaidIcons.Settings),
 )
 
-/** Top-level navigation: five tabs under the floating bar, plus full-screen destinations. */
+/**
+ * Top-level navigation: five tabs under the floating bar, plus full-screen destinations.
+ *
+ * Args:
+ *     feature: A screen a voice command or shortcut asked for, opened once setup is done.
+ *     onFeatureOpened: Called after [feature] is opened, so it is not opened again.
+ */
 @Composable
-fun RaidOsNavHost() {
+fun RaidOsNavHost(feature: AppFeature? = null, onFeatureOpened: () -> Unit = {}) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val graph = (context.applicationContext as RaidOsApplication).graph
@@ -82,6 +91,26 @@ fun RaidOsNavHost() {
         }
     }
     val navProvider by graph.nav.collectAsStateWithLifecycle()
+    LaunchedEffect(feature) {
+        if (feature == null || !Setup.done(context)) return@LaunchedEffect
+        when (feature) {
+            AppFeature.Fuel -> nav.navigate(Routes.FUEL)
+
+            AppFeature.Parking -> nav.navigate(Routes.PARKING)
+
+            AppFeature.Service -> nav.navigate(Routes.SCHEDULE)
+
+            AppFeature.Ride -> selectTab(Routes.RIDE)
+
+            AppFeature.LastRide -> {
+                val last = data.finishedRides().first().firstOrNull()
+                if (last == null) selectTab(Routes.HISTORY) else openRide(last.trip.meta.id)
+            }
+
+            AppFeature.Sos -> Unit
+        }
+        onFeatureOpened()
+    }
     val content = Modifier.statusBarsPadding().padding(PaddingValues(bottom = 96.dp))
 
     Box(Modifier.fillMaxSize().background(RaidColors.Ground)) {

@@ -4,4 +4,46 @@
     <string name="title_nav_google">Google Maps navigation</string>
     <string name="shortcut_sos_short">SOS</string>
     <string name="shortcut_sos_long">Send SOS with my location</string>
+    <string-array name="shortcut_sos_names">
+        <item>SOS</item>
+        <item>emergency</item>
+        <item>help</item>
+    </string-array>
+    <string name="shortcut_parking_short">Parking</string>
+    <string name="shortcut_parking_long">Where did I park</string>
+    <string-array name="shortcut_parking_names">
+        <item>parking</item>
+        <item>where did I park</item>
+        <item>my bike</item>
+        <item>parked bike</item>
+    </string-array>
+    <string name="shortcut_fuel_short">Log fuel</string>
+    <string name="shortcut_fuel_long">Log a fuel fill-up</string>
+    <string-array name="shortcut_fuel_names">
+        <item>fuel</item>
+        <item>log fuel</item>
+        <item>petrol</item>
+        <item>fuel log</item>
+    </string-array>
+    <string name="shortcut_last_ride_short">Last ride</string>
+    <string name="shortcut_last_ride_long">Show my last ride</string>
+    <string-array name="shortcut_last_ride_names">
+        <item>last ride</item>
+        <item>my last ride</item>
+        <item>ride history</item>
+    </string-array>
+    <string name="shortcut_service_short">Next service</string>
+    <string name="shortcut_service_long">When is my next service</string>
+    <string-array name="shortcut_service_names">
+        <item>next service</item>
+        <item>service</item>
+        <item>maintenance</item>
+    </string-array>
+    <string name="shortcut_ride_short">Ride</string>
+    <string name="shortcut_ride_long">Open the ride screen</string>
+    <string-array name="shortcut_ride_names">
+        <item>ride</item>
+        <item>ride screen</item>
+        <item>dashboard</item>
+    </string-array>
 </resources>

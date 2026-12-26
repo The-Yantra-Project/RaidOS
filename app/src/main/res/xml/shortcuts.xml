@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcuts and the App Actions inventory: "Hey Google, open parking on RaidOS".
+     Assistant matches the spoken name to a shortcut and sends its id as the feature. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos">
+            <url-template android:value="raidos://open{?feature}" />
+            <parameter
+                android:name="feature"
+                android:key="feature" />
+        </intent>
+    </capability>
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_sos"
@@ -10,5 +23,90 @@
             android:action="android.intent.action.VIEW"
             android:targetClass="dev.yantra.raidos.bridge.sos.SosActivity"
             android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_sos_names" />
+        </capability-binding>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="parking"
+        android:shortcutLongLabel="@string/shortcut_parking_long"
+        android:shortcutShortLabel="@string/shortcut_parking_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="raidos://open?feature=parking"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_parking_names" />
+        </capability-binding>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="fuel"
+        android:shortcutLongLabel="@string/shortcut_fuel_long"
+        android:shortcutShortLabel="@string/shortcut_fuel_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="raidos://open?feature=fuel"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_fuel_names" />
+        </capability-binding>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="last_ride"
+        android:shortcutLongLabel="@string/shortcut_last_ride_long"
+        android:shortcutShortLabel="@string/shortcut_last_ride_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="raidos://open?feature=last_ride"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_last_ride_names" />
+        </capability-binding>
+    </shortcut>
+    <shortcut
+        android:enabled="false"
+        android:shortcutId="service"
+        android:shortcutLongLabel="@string/shortcut_service_long"
+        android:shortcutShortLabel="@string/shortcut_service_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="raidos://open?feature=service"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_service_names" />
+        </capability-binding>
+    </shortcut>
+    <shortcut
+        android:enabled="false"
+        android:shortcutId="ride"
+        android:shortcutLongLabel="@string/shortcut_ride_long"
+        android:shortcutShortLabel="@string/shortcut_ride_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="raidos://open?feature=ride"
+            android:targetClass="dev.yantra.raidos.MainActivity"
+            android:targetPackage="dev.yantra.raidos" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@array/shortcut_ride_names" />
+        </capability-binding>
     </shortcut>
 </shortcuts>
