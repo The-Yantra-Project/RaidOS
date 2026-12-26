@@ -25,6 +25,7 @@ import dev.yantra.raidos.core.map.MapSurface
 import dev.yantra.raidos.core.model.LatLng
 import kotlinx.coroutines.CompletableDeferred
 import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng as MlLatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -143,23 +144,33 @@ object OsmMapSurface : MapSurface {
 
 private fun point(p: LatLng) = Point.fromLngLat(p.lng, p.lat)
 
-private fun camera(content: MapContent) =
-    (content.routes.flatten() + listOfNotNull(content.me, content.bike)).let { all ->
-        when {
-            all.isEmpty() -> CameraUpdateFactory.newLatLngZoom(INDIA, 3.5)
+private fun camera(content: MapContent) = content.me?.takeIf { content.followMe }?.let { me ->
+    CameraUpdateFactory.newCameraPosition(
+        CameraPosition.Builder()
+            .target(MlLatLng(me.lat, me.lng))
+            .zoom(FOLLOW_ZOOM)
+            .bearing(content.meBearingDeg?.toDouble() ?: 0.0)
+            .tilt(FOLLOW_TILT)
+            .build(),
+    )
+} ?: (content.routes.flatten() + listOfNotNull(content.me, content.bike)).let { all ->
+    when {
+        all.isEmpty() -> CameraUpdateFactory.newLatLngZoom(INDIA, 3.5)
 
-            all.distinct().size == 1 -> CameraUpdateFactory.newLatLngZoom(MlLatLng(all[0].lat, all[0].lng), 16.0)
+        all.distinct().size == 1 -> CameraUpdateFactory.newLatLngZoom(MlLatLng(all[0].lat, all[0].lng), 16.0)
 
-            else -> CameraUpdateFactory.newLatLngBounds(
-                LatLngBounds.Builder().includes(all.map { MlLatLng(it.lat, it.lng) }).build(),
-                PADDING_PX,
-                TOP_PADDING_PX,
-                PADDING_PX,
-                PADDING_PX,
-            )
-        }
+        else -> CameraUpdateFactory.newLatLngBounds(
+            LatLngBounds.Builder().includes(all.map { MlLatLng(it.lat, it.lng) }).build(),
+            PADDING_PX,
+            TOP_PADDING_PX,
+            PADDING_PX,
+            PADDING_PX,
+        )
     }
+}
 
+private const val FOLLOW_ZOOM = 16.5
+private const val FOLLOW_TILT = 45.0
 private const val KIND = "kind"
 private const val BEARING = "bearing"
 private const val ICON_ME = "raidos-me"

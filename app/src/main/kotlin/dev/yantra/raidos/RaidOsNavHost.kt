@@ -36,7 +36,7 @@ import dev.yantra.raidos.feature.parking.ParkingScreen
 import dev.yantra.raidos.feature.ride.HomeScreen
 import dev.yantra.raidos.feature.ride.RideScreen
 import dev.yantra.raidos.feature.settings.SettingsScreen
-import dev.yantra.raidos.nav.notify.mapsManeuvers
+import dev.yantra.raidos.nav.notify.liveManeuvers
 import dev.yantra.raidos.service.ride.RideService
 
 private object Routes {
@@ -109,7 +109,7 @@ fun RaidOsNavHost() {
                 RideScreen(
                     data,
                     graph.map,
-                    mapsManeuvers,
+                    liveManeuvers,
                     onParking = { nav.navigate(Routes.PARKING) },
                     onRide = openRide,
                     nav = navProvider,

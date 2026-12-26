@@ -82,6 +82,9 @@ interface Guidance {
 object NavFeed {
     val active = MutableStateFlow(false)
     val maneuver = MutableStateFlow<Maneuver?>(null)
+
+    /** The route line, for providers whose route RaidOS draws on its own map; empty otherwise. */
+    val route = MutableStateFlow<List<LatLng>>(emptyList())
 }
 
 /** Builds a provider that lives in an on-demand module, which the app loads by class name. */
@@ -116,12 +119,14 @@ object NavPrefs {
  *     me: Where the rider is, drawn as a position symbol.
  *     meBearingDeg: Heading while moving, which turns the position symbol into an arrow.
  *     bike: Where the bike is parked, drawn as a bike symbol.
+ *     followMe: Keeps the camera on the rider, heading up, instead of fitting everything.
  */
 data class MapContent(
     val routes: List<List<LatLng>> = emptyList(),
     val me: LatLng? = null,
     val meBearingDeg: Float? = null,
     val bike: LatLng? = null,
+    val followMe: Boolean = false,
 )
 
 /** Map surface; each provider draws with its own SDK. */

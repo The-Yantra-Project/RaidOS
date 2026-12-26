@@ -27,7 +27,6 @@ import dev.yantra.raidos.core.location.SamplingProfile
 import dev.yantra.raidos.core.location.toGpsSample
 import dev.yantra.raidos.core.map.Maneuver
 import dev.yantra.raidos.core.map.ManeuverType
-import dev.yantra.raidos.core.map.NavFeed
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.trip.TripEffect
 import dev.yantra.raidos.domain.trip.TripEvent
@@ -35,14 +34,12 @@ import dev.yantra.raidos.domain.trip.TripMachine
 import dev.yantra.raidos.domain.trip.TripState
 import dev.yantra.raidos.domain.trip.decodeTripState
 import dev.yantra.raidos.domain.trip.encode
-import dev.yantra.raidos.nav.notify.mapsManeuvers
+import dev.yantra.raidos.nav.notify.liveManeuvers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -82,9 +79,7 @@ class RideService : LifecycleService() {
             }
             launch { link.state.collect(::onLink) }
             launch { link.frames.collect(::onFrame) }
-            // In-app guidance wins; voice-started routes still arrive through the Maps app notification.
-            val turns = combine(NavFeed.maneuver, mapsManeuvers.onStart { emit(null) }) { inApp, maps -> inApp ?: maps }
-            launch { turns.collectLatest { m -> repeatWhile(m, NAV_EVERY_MS) { sendNav(it) } } }
+            launch { liveManeuvers.collectLatest { m -> repeatWhile(m, NAV_EVERY_MS) { sendNav(it) } } }
             launch {
                 NotificationBridge.caller.collectLatest { c ->
                     repeatWhile(c, CALLER_EVERY_MS) { link.send(callerFrame(it)) }

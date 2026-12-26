@@ -177,18 +177,17 @@ fun SettingsScreen(
         )
 
         MonoLabel("Navigation", Modifier.padding(top = 8.dp), icon = RaidIcons.Nav)
-        // shortcut: OSM is left out until its routing and guidance engine exists.
-        val providers = listOf(NavProviderId.GoogleMapsApp, NavProviderId.GoogleInApp)
+        val providers = listOf(NavProviderId.GoogleMapsApp, NavProviderId.GoogleInApp, NavProviderId.Osm)
         Segmented(
-            listOf("Google Maps app", "Inside RaidOS"),
+            listOf("Maps app", "Google", "OSM"),
             providers.indexOf(navChoice).coerceAtLeast(0),
             onSelect = { onNavChoice(providers[it]) },
         )
         Text(
-            navStatus ?: if (navChoice == NavProviderId.GoogleInApp) {
-                "Google's map and turn-by-turn run inside RaidOS"
-            } else {
-                "Routes open in Google Maps; RaidOS reads its directions"
+            navStatus ?: when (navChoice) {
+                NavProviderId.GoogleInApp -> "Google's map and turn-by-turn run inside RaidOS"
+                NavProviderId.Osm -> "OpenStreetMap search and bike routes, with RaidOS's own turn-by-turn"
+                NavProviderId.GoogleMapsApp -> "Routes open in Google Maps; RaidOS reads its directions"
             },
             color = if (navStatus != null) RaidColors.Warn else RaidColors.TextMuted,
             fontSize = 13.sp,

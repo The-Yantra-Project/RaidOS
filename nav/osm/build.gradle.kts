@@ -8,4 +8,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(libs.maplibre.android)
     implementation(libs.androidx.core.ktx)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.robolectric)
 }

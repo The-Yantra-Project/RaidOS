@@ -14,6 +14,7 @@ import dev.yantra.raidos.core.map.NavProviderFactory
 import dev.yantra.raidos.core.map.NavProviderId
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.nav.osm.OsmMapSurface
+import dev.yantra.raidos.nav.osm.OsmNavProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -48,7 +49,7 @@ class AppGraph(val context: Context) {
     val navStatus: StateFlow<String?> = _navStatus
 
     init {
-        if (_navChoice.value == NavProviderId.GoogleInApp) loadGoogle()
+        load(_navChoice.value)
     }
 
     /**
@@ -66,7 +67,13 @@ class AppGraph(val context: Context) {
         _navChoice.value = id
         _navStatus.value = null
         _nav.value = null
-        if (id == NavProviderId.GoogleInApp) loadGoogle()
+        load(id)
+    }
+
+    private fun load(id: NavProviderId) = when (id) {
+        NavProviderId.GoogleInApp -> loadGoogle()
+        NavProviderId.Osm -> _nav.value = OsmNavProvider(context)
+        NavProviderId.GoogleMapsApp -> Unit
     }
 
     /** Reloads the Google provider after its keys change in Settings. */

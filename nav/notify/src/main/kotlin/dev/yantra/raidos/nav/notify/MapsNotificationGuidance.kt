@@ -4,9 +4,12 @@ import dev.yantra.raidos.bridge.notifications.MapsText
 import dev.yantra.raidos.bridge.notifications.NotificationBridge
 import dev.yantra.raidos.core.map.Maneuver
 import dev.yantra.raidos.core.map.ManeuverType
+import dev.yantra.raidos.core.map.NavFeed
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 
 private val DISTANCE = Regex("""(\d+(?:[.,]\d+)?)\s*(km|m|mi|ft|yd)\b""", RegexOption.IGNORE_CASE)
 private val HOURS = Regex("""(\d+)\s*(?:h|hr|hrs|hour|hours)\b""", RegexOption.IGNORE_CASE)
@@ -27,6 +30,13 @@ val mapsManeuvers: Flow<Maneuver?> =
             emit(last)
         }
     }
+
+/**
+ * The next turn from whichever navigation runs: in-app guidance wins, and routes started by voice
+ * still arrive through the Maps app notification.
+ */
+val liveManeuvers: Flow<Maneuver?> =
+    combine(NavFeed.maneuver, mapsManeuvers.onStart { emit(null) }) { inApp, maps -> inApp ?: maps }
 
 /**
  * Reads one Google Maps navigation notification.

@@ -61,6 +61,7 @@ import dev.yantra.raidos.core.map.MapContent
 import dev.yantra.raidos.core.map.MapSurface
 import dev.yantra.raidos.core.map.NavFeed
 import dev.yantra.raidos.core.map.NavProvider
+import dev.yantra.raidos.core.map.NavProviderId
 import dev.yantra.raidos.data.repo.DataLayer
 import dev.yantra.raidos.domain.garage.nextService
 import java.time.Instant
@@ -101,25 +102,21 @@ fun RideScreen(
     val route = nav?.takeIf { navigating }
     val scope = rememberCoroutineScope()
     val endRoute: () -> Unit = { scope.launch { route?.guidance?.stop() } }
+    // Google's map draws its own turn header, so ours would repeat it.
+    val ownBanner = route?.id != NavProviderId.GoogleInApp
     if (bike.link == LinkState.Ready) {
         val maneuver by remember { maneuvers }.collectAsStateWithLifecycle(null)
-        // Google's map draws its own turn header, so ours would repeat it.
         RideConnected(
             bike,
-            maneuver.takeIf { route == null },
+            maneuver.takeIf { ownBanner },
             route?.map ?: map,
             onParking,
             modifier,
-            endRoute.takeIf {
-                route !=
-                    null
-            },
+            endRoute.takeIf { route != null },
         )
     } else if (route != null) {
-        Box(modifier.fillMaxSize()) {
-            route.map.Map(MapContent(), Modifier.fillMaxSize())
-            EndRoute(endRoute, Modifier.align(Alignment.BottomEnd).padding(16.dp))
-        }
+        val maneuver by remember { maneuvers }.collectAsStateWithLifecycle(null)
+        RideMap(route.map, maneuver.takeIf { ownBanner }, endRoute, modifier.fillMaxSize())
     } else {
         BikeOff(data, bike.link, onParking, onRide, modifier)
     }
@@ -140,6 +137,27 @@ private fun EndRoute(onClick: () -> Unit, modifier: Modifier) {
     )
 }
 
+/** The live map with the rider, the route line and the turn banner; it follows the rider while routing. */
+@Composable
+private fun RideMap(map: MapSurface, maneuver: Maneuver?, onEndRoute: (() -> Unit)?, modifier: Modifier) {
+    val fix = rememberFix(SamplingProfile.Ride)
+    val line by NavFeed.route.collectAsStateWithLifecycle()
+    Box(modifier) {
+        map.Map(
+            MapContent(
+                routes = listOf(line).filter { it.size >= 2 },
+                me = fix?.position,
+                // Bearing is noise below walking pace, so the arrow shows only while moving.
+                meBearingDeg = fix?.takeIf { it.speedMps > 1f }?.bearingDeg,
+                followMe = onEndRoute != null,
+            ),
+            Modifier.fillMaxSize(),
+        )
+        maneuver?.let { TurnCard(it, Modifier.padding(16.dp)) }
+        onEndRoute?.let { EndRoute(it, Modifier.align(Alignment.BottomEnd).padding(16.dp)) }
+    }
+}
+
 @Composable
 private fun RideConnected(
     bike: LiveBike,
@@ -149,18 +167,9 @@ private fun RideConnected(
     modifier: Modifier,
     onEndRoute: (() -> Unit)?,
 ) {
-    val fix = rememberFix(SamplingProfile.Ride)
     val (_, _, modeColor) = modeLook(bike.rideMode)
     Column(modifier.fillMaxSize().background(RaidColors.Ground)) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            map.Map(
-                // Bearing is noise below walking pace, so the arrow shows only while moving.
-                MapContent(me = fix?.position, meBearingDeg = fix?.takeIf { it.speedMps > 1f }?.bearingDeg),
-                Modifier.fillMaxSize(),
-            )
-            maneuver?.let { TurnCard(it, Modifier.padding(16.dp)) }
-            onEndRoute?.let { EndRoute(it, Modifier.align(Alignment.BottomEnd).padding(16.dp)) }
-        }
+        RideMap(map, maneuver, onEndRoute, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().background(RaidColors.Surface)) {
             // The coloured edge makes Eco and Power tell apart at a glance.
             Box(Modifier.width(6.dp).height(260.dp).background(modeColor))
