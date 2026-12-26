@@ -12,9 +12,11 @@ import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import dev.yantra.raidos.core.model.LatLng
+import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * [LocationSource] backed by the Fused Location Provider.
@@ -54,6 +56,18 @@ class FusedLocationSource(context: Context) : LocationSource {
             close(e)
         }
         awaitClose { client.removeLocationUpdates(callback) }
+    }
+
+    /** The phone's last known position, or null without permission or any earlier fix. */
+    @SuppressLint("MissingPermission")
+    suspend fun lastFix(): Fix? = if (!hasPermission()) {
+        null
+    } else {
+        suspendCancellableCoroutine { c ->
+            client.lastLocation
+                .addOnSuccessListener { c.resume(it?.toFix()) }
+                .addOnFailureListener { c.resume(null) }
+        }
     }
 
     private fun Location.toFix() = Fix(

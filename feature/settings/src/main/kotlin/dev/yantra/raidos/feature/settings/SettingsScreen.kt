@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 private val pairPermissions = arrayOf(
     Manifest.permission.BLUETOOTH_CONNECT,
     Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
     Manifest.permission.POST_NOTIFICATIONS,
 )
 
@@ -96,8 +97,11 @@ fun SettingsScreen(
     var intercom by remember { mutableStateOf(Intercom.chosen(context)) }
     LaunchedEffect(Unit) { phones = data.emergencyPhones().joinToString(", ") }
     val smsPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted) contactsNote = "Without SMS permission SOS cannot text your contacts."
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted.values.any { !it }) {
+                contactsNote =
+                    "Without SMS and Phone permission SOS cannot text your contacts."
+            }
         }
     LifecycleResumeEffect(Unit) {
         // Re-check after returning from system settings.
@@ -236,7 +240,9 @@ fun SettingsScreen(
                         data.setEmergencyPhones(phones.split(','))
                         phones = data.emergencyPhones().joinToString(", ")
                         contactsNote = "Saved. SOS texts your location to these numbers."
-                        smsPermission.launch(Manifest.permission.SEND_SMS)
+                        smsPermission.launch(
+                            arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE),
+                        )
                     }
                 },
                 colors = ButtonDefaults.buttonColors(

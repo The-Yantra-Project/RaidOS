@@ -4,6 +4,8 @@
     <uses-feature android:name="android.hardware.telephony.messaging" android:required="false" />
 
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- The phone service checks the SIM as the caller before sending; without this it throws. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <application>
         <activity

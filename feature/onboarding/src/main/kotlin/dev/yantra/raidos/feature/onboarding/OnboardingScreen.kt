@@ -213,9 +213,13 @@ private fun StepTitle(title: String, text: String) {
     Text(text, color = RaidColors.TextMuted, fontSize = 15.sp)
 }
 
+private val LOCATION_PERMISSIONS =
+    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
 private val pairPermissions = arrayOf(
     Manifest.permission.BLUETOOTH_CONNECT,
     Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
     Manifest.permission.POST_NOTIFICATIONS,
 )
 
@@ -411,6 +415,8 @@ private fun PermissionsStep() {
         onPauseOrDispose { }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val askLocation =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
     StepTitle("Permissions", "Each one has a single job. You can change them later in Android's settings.")
     key(tick) {
         PermissionRow(
@@ -419,7 +425,7 @@ private fun PermissionsStep() {
             "Records your route and saves where you parked.",
             granted(context, Manifest.permission.ACCESS_FINE_LOCATION),
         ) {
-            ask.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            askLocation.launch(LOCATION_PERMISSIONS)
         }
         PermissionRow(
             RaidIcons.Bike,
@@ -478,7 +484,7 @@ private fun PermissionRow(icon: ImageVector, title: String, reason: String, on: 
 private fun ContactsStep(data: DataLayer, save: SaveSlot) {
     var phones by rememberSaveable { mutableStateOf("") }
     var saved by remember { mutableStateOf("") }
-    val sms = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val sms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     LaunchedEffect(Unit) {
         saved = data.emergencyPhones().joinToString(", ")
         if (phones.isEmpty()) phones = saved
@@ -487,7 +493,7 @@ private fun ContactsStep(data: DataLayer, save: SaveSlot) {
         // Unchanged numbers are already saved; re-saving would ask for SMS again for nothing.
         if (phones.isNotBlank() && phones != saved) {
             data.setEmergencyPhones(phones.split(','))
-            sms.launch(Manifest.permission.SEND_SMS)
+            sms.launch(arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE))
         }
     }
     StepTitle(
