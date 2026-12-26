@@ -154,7 +154,7 @@ private fun RideMap(map: MapSurface, maneuver: Maneuver?, onEndRoute: (() -> Uni
             Modifier.fillMaxSize(),
         )
         maneuver?.let { TurnCard(it, Modifier.padding(16.dp)) }
-        onEndRoute?.let { EndRoute(it, Modifier.align(Alignment.BottomEnd).padding(16.dp)) }
+        onEndRoute?.let { EndRoute(it, Modifier.align(Alignment.BottomCenter).padding(16.dp)) }
     }
 }
 

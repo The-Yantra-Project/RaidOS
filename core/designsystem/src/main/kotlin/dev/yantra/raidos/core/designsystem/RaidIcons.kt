@@ -50,6 +50,8 @@ object RaidIcons {
     val Calendar: ImageVector by lazy { stroke("Calendar", rrect(3f, 5f, 18f, 16f, 2f), "M3 10h18M8 3v4M16 3v4") }
     val Check: ImageVector by lazy { stroke("Check", "M5 12l5 5 9-10") }
     val Plus: ImageVector by lazy { stroke("Plus", "M12 5v14M5 12h14") }
+    val Minus: ImageVector by lazy { stroke("Minus", "M5 12h14") }
+    val Compass: ImageVector by lazy { stroke("Compass", circle(12f, 12f, 9f), "M12 6l3 7h-6z") }
     val Chevron: ImageVector by lazy { stroke("Chevron", "M9 6l6 6-6 6") }
     val Gauge: ImageVector by lazy { stroke("Gauge", "M4 18a8 8 0 1 1 16 0", "M12 18l4-6") }
     val Battery: ImageVector by lazy { stroke("Battery", rrect(2f, 7f, 17f, 10f, 2f), "M22 11v2", "M6 10v4M10 10v4") }

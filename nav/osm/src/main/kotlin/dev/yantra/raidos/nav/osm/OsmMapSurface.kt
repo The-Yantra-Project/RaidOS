@@ -5,14 +5,37 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.createBitmap
@@ -20,6 +43,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.yantra.raidos.core.designsystem.LocalRaidPalette
+import dev.yantra.raidos.core.designsystem.RaidColors
+import dev.yantra.raidos.core.designsystem.RaidIcons
 import dev.yantra.raidos.core.map.MapContent
 import dev.yantra.raidos.core.map.MapSurface
 import dev.yantra.raidos.core.model.LatLng
@@ -29,6 +54,7 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng as MlLatLng
 import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -63,6 +89,11 @@ object OsmMapSurface : MapSurface {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val palette = LocalRaidPalette.current
         val style = remember(palette) { CompletableDeferred<Style>() }
+        // The camera follows content until the rider zooms or pans; recentre hands it back.
+        val auto = remember { mutableStateOf(true) }
+        var recentred by remember { mutableIntStateOf(0) }
+        var northUp by remember { mutableStateOf(false) }
+        var followZoom by remember { mutableDoubleStateOf(FOLLOW_ZOOM) }
         val view =
             remember(palette) {
                 MapLibre.getInstance(context.applicationContext)
@@ -70,6 +101,9 @@ object OsmMapSurface : MapSurface {
                     onCreate(null)
                     getMapAsync { map ->
                         map.uiSettings.isRotateGesturesEnabled = false
+                        map.addOnCameraMoveStartedListener { reason ->
+                            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) auto.value = false
+                        }
                         map.setStyle(Style.Builder().fromUri(if (palette.dark) STYLE_DARK else STYLE_LIGHT)) { s ->
                             s.addSource(GeoJsonSource(ROUTES))
                             s.addSource(GeoJsonSource(MARKERS))
@@ -124,7 +158,7 @@ object OsmMapSurface : MapSurface {
                 view.onDestroy()
             }
         }
-        LaunchedEffect(content, style) {
+        LaunchedEffect(content, style, auto.value, recentred, northUp, followZoom) {
             val s = style.await()
             s.getSourceAs<GeoJsonSource>(ROUTES)?.setGeoJson(
                 FeatureCollection.fromFeatures(
@@ -136,20 +170,79 @@ object OsmMapSurface : MapSurface {
             s.getSourceAs<GeoJsonSource>(MARKERS)?.setGeoJson(
                 FeatureCollection.fromFeatures(symbols(content)),
             )
-            view.getMapAsync { map -> map.moveCamera(camera(content)) }
+            if (auto.value) view.getMapAsync { map -> map.moveCamera(camera(content, northUp, followZoom)) }
         }
-        key(view) { AndroidView(factory = { view }, modifier = modifier) }
+        val following = auto.value && content.followMe && content.me != null
+        Box(modifier) {
+            key(view) { AndroidView(factory = { view }, modifier = Modifier.fillMaxSize()) }
+            MapControls(
+                northUp = northUp,
+                onZoom = { step ->
+                    if (following) {
+                        followZoom = (followZoom + step).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                    } else {
+                        auto.value = false
+                        view.getMapAsync { it.animateCamera(CameraUpdateFactory.zoomBy(step)) }
+                    }
+                },
+                onRecentre = {
+                    auto.value = true
+                    recentred++
+                },
+                onNorth = {
+                    northUp = !northUp
+                    if (!following) view.getMapAsync { it.animateCamera(CameraUpdateFactory.bearingTo(0.0)) }
+                },
+                // Bottom-right keeps clear of the overlays screens put at the top, such as search and the turn banner.
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapControls(
+    northUp: Boolean,
+    onZoom: (Double) -> Unit,
+    onRecentre: () -> Unit,
+    onNorth: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MapButton(RaidIcons.Plus, "Zoom in") { onZoom(1.0) }
+        MapButton(RaidIcons.Minus, "Zoom out") { onZoom(-1.0) }
+        MapButton(RaidIcons.Target, "Recentre", onClick = onRecentre)
+        MapButton(RaidIcons.Compass, if (northUp) "Heading up" else "North up", active = northUp, onClick = onNorth)
+    }
+}
+
+@Composable
+private fun MapButton(icon: ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(shape)
+            .background(if (active) RaidColors.Accent else RaidColors.Surface)
+            .border(1.dp, RaidColors.Outline, shape)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (active) RaidColors.OnAccent else RaidColors.Text, modifier = Modifier.size(22.dp))
     }
 }
 
 private fun point(p: LatLng) = Point.fromLngLat(p.lng, p.lat)
 
-private fun camera(content: MapContent) = content.me?.takeIf { content.followMe }?.let { me ->
+private fun camera(content: MapContent, northUp: Boolean, followZoom: Double) = content.me?.takeIf {
+    content.followMe
+}?.let { me ->
     CameraUpdateFactory.newCameraPosition(
         CameraPosition.Builder()
             .target(MlLatLng(me.lat, me.lng))
-            .zoom(FOLLOW_ZOOM)
-            .bearing(content.meBearingDeg?.toDouble() ?: 0.0)
+            .zoom(followZoom)
+            .bearing(if (northUp) 0.0 else content.meBearingDeg?.toDouble() ?: 0.0)
             .tilt(FOLLOW_TILT)
             .build(),
     )
@@ -170,6 +263,8 @@ private fun camera(content: MapContent) = content.me?.takeIf { content.followMe 
 }
 
 private const val FOLLOW_ZOOM = 16.5
+private const val MIN_ZOOM = 3.0
+private const val MAX_ZOOM = 19.0
 private const val FOLLOW_TILT = 45.0
 private const val KIND = "kind"
 private const val BEARING = "bearing"
