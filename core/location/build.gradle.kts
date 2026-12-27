@@ -4,6 +4,5 @@ plugins {
 
 dependencies {
     api(project(":core:model"))
-    implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.android)
 }

@@ -42,6 +42,12 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     isShrinkResources = true
                     proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 }
+                // Release code, debug-signed and profileable, for the :benchmark module to measure.
+                create("benchmark") {
+                    initWith(getByName("release"))
+                    signingConfig = signingConfigs.getByName("debug")
+                    matchingFallbacks += "release"
+                }
             }
         }
         configureKotlinJvmTarget()

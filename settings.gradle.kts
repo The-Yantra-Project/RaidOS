@@ -20,7 +20,7 @@ rootProject.name = "RaidOS"
 include(":app")
 include(":core:model", ":core:common", ":core:designsystem", ":core:location", ":core:map")
 include(":domain:trip", ":domain:garage")
-include(":data:db", ":data:telemetry", ":data:sync", ":data:repo")
+include(":data:db", ":data:telemetry", ":data:sync", ":data:sync-google", ":data:repo")
 include(":bike:protocol", ":bike:link")
 include(":nav:osm", ":nav:notify", ":nav:google")
 include(":bridge:notifications", ":bridge:dnd", ":bridge:sos", ":bridge:actions")
@@ -34,3 +34,4 @@ include(
     ":feature:settings",
 )
 include(":tools:snoop")
+include(":benchmark")

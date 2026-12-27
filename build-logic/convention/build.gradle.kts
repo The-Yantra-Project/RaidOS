@@ -30,9 +30,5 @@ gradlePlugin {
             id = "raidos.android.application"
             implementationClass = "AndroidApplicationConventionPlugin"
         }
-        register("androidDynamicFeature") {
-            id = "raidos.android.dynamic.feature"
-            implementationClass = "AndroidDynamicFeatureConventionPlugin"
-        }
     }
 }

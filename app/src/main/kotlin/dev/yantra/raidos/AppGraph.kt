@@ -1,10 +1,6 @@
 package dev.yantra.raidos
 
 import android.content.Context
-import com.google.android.play.core.splitinstall.SplitInstallManagerFactory
-import com.google.android.play.core.splitinstall.SplitInstallRequest
-import com.google.android.play.core.splitinstall.SplitInstallStateUpdatedListener
-import com.google.android.play.core.splitinstall.model.SplitInstallSessionStatus
 import dev.yantra.raidos.core.common.Clock
 import dev.yantra.raidos.core.map.MapSurface
 import dev.yantra.raidos.core.map.NavFeed
@@ -18,7 +14,6 @@ import dev.yantra.raidos.nav.osm.OsmNavProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-private const val GOOGLE_MODULE = "google"
 private const val GOOGLE_ENTRY = "dev.yantra.raidos.nav.google.GoogleNavProviderEntry"
 
 /**
@@ -34,10 +29,12 @@ class AppGraph(val context: Context) {
     /** Map for rides, parking and history, which hold only RaidOS's own data. */
     val map: MapSurface = OsmMapSurface
 
-    private val splits = SplitInstallManagerFactory.create(context)
     private val _navChoice = MutableStateFlow(NavPrefs.get(context))
     private val _nav = MutableStateFlow<NavProvider?>(null)
     private val _navStatus = MutableStateFlow<String?>(null)
+
+    /** Whether this APK includes Google's in-app navigation; only the full APK does. */
+    val googleNavAvailable: Boolean = runCatching { Class.forName(GOOGLE_ENTRY) }.isSuccess
 
     /** The provider picked in Settings. */
     val navChoice: StateFlow<NavProviderId> = _navChoice
@@ -82,34 +79,11 @@ class AppGraph(val context: Context) {
     }
 
     private fun loadGoogle() {
-        if (GOOGLE_MODULE in splits.installedModules) {
-            createGoogle()
+        if (!googleNavAvailable) {
+            _navStatus.value = "Not in this APK; install the full APK for Google navigation"
             return
         }
-        _navStatus.value = "Downloading Google Maps navigation…"
-        var session = 0
-        lateinit var listener: SplitInstallStateUpdatedListener
-        listener = SplitInstallStateUpdatedListener { s ->
-            if (s.sessionId() != session) return@SplitInstallStateUpdatedListener
-            when (s.status()) {
-                SplitInstallSessionStatus.INSTALLED -> {
-                    splits.unregisterListener(listener)
-                    createGoogle()
-                }
-
-                SplitInstallSessionStatus.FAILED, SplitInstallSessionStatus.CANCELED -> {
-                    splits.unregisterListener(listener)
-                    _navStatus.value = "Download failed; Google Maps navigation needs a Play Store install"
-                }
-            }
-        }
-        splits.registerListener(listener)
-        splits.startInstall(SplitInstallRequest.newBuilder().addModule(GOOGLE_MODULE).build())
-            .addOnSuccessListener { session = it }
-            .addOnFailureListener {
-                splits.unregisterListener(listener)
-                _navStatus.value = "Download failed; Google Maps navigation needs a Play Store install"
-            }
+        createGoogle()
     }
 
     private fun createGoogle() {

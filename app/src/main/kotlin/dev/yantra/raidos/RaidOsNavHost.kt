@@ -194,6 +194,7 @@ fun RaidOsNavHost(feature: AppFeature? = null, onFeatureOpened: () -> Unit = {})
                     navChoice = graph.navChoice.collectAsStateWithLifecycle().value,
                     navStatus = graph.navStatus.collectAsStateWithLifecycle().value,
                     onNavChoice = graph::chooseNav,
+                    googleNav = graph.googleNavAvailable,
                     onKeysSaved = graph::keysChanged,
                     modifier = content,
                 )

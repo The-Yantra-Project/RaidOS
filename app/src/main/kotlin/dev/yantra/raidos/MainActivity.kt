@@ -1,6 +1,5 @@
 package dev.yantra.raidos
 
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -11,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import com.google.android.play.core.splitcompat.SplitCompat
 import dev.yantra.raidos.bridge.actions.AppFeature
 import dev.yantra.raidos.bridge.sos.SosActivity
 import dev.yantra.raidos.core.designsystem.AppearancePrefs
@@ -21,11 +19,6 @@ import dev.yantra.raidos.service.ride.RideService
 
 /** Single activity; every screen is a Compose destination in [RaidOsNavHost]. */
 class MainActivity : ComponentActivity() {
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase)
-        SplitCompat.installActivity(this) // resources of the Google provider module
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

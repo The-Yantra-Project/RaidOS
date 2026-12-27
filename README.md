@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="RaidOS logo">
+
 # RaidOS
 
 Companion app for the TVS Raider 125 (SmartXonnect) and a C5S helmet intercom.
@@ -69,6 +71,40 @@ Preview without changing anything:
 ```bash
 uv run cz bump --dry-run
 ```
+
+## GitHub releases
+
+Each release has two APKs per phone chip (`arm64-v8a` for nearly every phone from the last few years, `armeabi-v7a` for older 32-bit ones):
+
+| APK | Has | Leaves out |
+|---|---|---|
+| `full` | Google in-app navigation, Google Drive sync | nothing |
+| `free` | only free software: OSM navigation, the Google Maps app's turn feed | Google's Navigation SDK and Play services |
+
+Both use the same app id and signing key, so installing one replaces the other and keeps your data. Location uses Android's own location service in both. Updates can be followed with [Obtainium](https://obtainium.imranr.dev/) pointed at the GitHub repo.
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds, signs and attaches both APKs plus `SHA256SUMS` to a GitHub release. It needs four repository secrets:
+
+| Secret | Value |
+|---|---|
+| `RAIDOS_KEYSTORE_BASE64` | the keystore file, as `base64 -w0 release.jks` |
+| `RAIDOS_KEYSTORE_PASSWORD` | keystore password |
+| `RAIDOS_KEY_ALIAS` | key alias |
+| `RAIDOS_KEY_PASSWORD` | key password |
+
+Create the key once and keep a backup off the computer; a lost key means users must uninstall to update:
+
+```bash
+keytool -genkeypair -v -keystore ~/raidos-release.jks -alias raidos -keyalg RSA -keysize 4096 -validity 10000
+```
+
+To sign a local release build, put the same four values in `local.properties` as `RAIDOS_KEYSTORE` (path relative to the repo), `RAIDOS_KEYSTORE_PASSWORD`, `RAIDOS_KEY_ALIAS` and `RAIDOS_KEY_PASSWORD`. Without them the release APKs are built unsigned.
+
+The release key has its own SHA-1, so Drive sync in release builds needs a second Android OAuth client in Google Cloud with that SHA-1 (`keytool -list -v -keystore ~/raidos-release.jks`).
+
+## Licence
+
+GPL-3.0-only; see `LICENSE`.
 
 ## Layout
 
