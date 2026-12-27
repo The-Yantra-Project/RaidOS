@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#060A12">
+<title>RaidOS: companion app for the Raider 125</title>
+<meta name="description" content="Open-source Android companion app for the Raider 125 with SmartXonnect: live ride data, turn-by-turn on the cluster, garage and SOS.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<script>document.documentElement.classList.add("js")</script>
+<style>
+  :root {
+    --ground: #060A12; --surface: #0E1522; --raised: #162033; --outline: #233149;
+    --text: #E6EDF7; --muted: #9AA8BC; --accent: #60A5FA; --violet: #A78BFA; --on-accent: #04101F;
+    --warn: #FBBF24; --ok: #4ADE80; --danger: #F87171;
+    --radius: 16px;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--ground); color: var(--text); overflow-x: hidden;
+    font: clamp(16px, 0.4vw + 15px, 17px)/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  body::before {
+    content: ""; position: fixed; inset: -20vmax; z-index: -2; pointer-events: none;
+    background:
+      radial-gradient(40vmax 40vmax at 15% 5%, rgba(96, 165, 250, 0.18), transparent 60%),
+      radial-gradient(35vmax 35vmax at 90% 25%, rgba(167, 139, 250, 0.12), transparent 60%);
+    animation: drift 24s ease-in-out infinite alternate;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.35;
+    background-image: radial-gradient(rgba(154, 168, 188, 0.18) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: linear-gradient(to bottom, #000, transparent 70%);
+  }
+  @keyframes drift { to { transform: translate3d(-4vmax, 6vmax, 0) scale(1.08); } }
+  a { color: var(--accent); }
+  .icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* ---------- top bar ---------- */
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--text); text-decoration: none; }
+  .brand svg { width: 32px; height: 32px; }
+  .bar nav { display: flex; gap: 18px; font-size: 0.95rem; }
+  .bar nav a { color: var(--muted); text-decoration: none; }
+  .bar nav a:hover { color: var(--text); }
+
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: clamp(24px, 5vw, 56px); align-items: center; padding: clamp(24px, 6vw, 72px) 0 24px; }
+  .eyebrow { font: 600 0.78rem/1 var(--mono); letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); display: inline-flex; align-items: center; gap: 8px; }
+  .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: blink 2.4s infinite; }
+  h1 { margin: 14px 0 0; font-size: clamp(2.6rem, 8vw, 4.6rem); line-height: 0.98; letter-spacing: -0.01em; }
+  h1 .grad { background: linear-gradient(100deg, var(--text) 20%, var(--accent) 60%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 200% 100%; animation: sheen 6s ease-in-out infinite alternate; }
+  @keyframes sheen { to { background-position: 100% 0; } }
+  .lede { margin: 18px 0 0; color: var(--muted); font-size: 1.08em; max-width: 46ch; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 28px 0 0; }
+  .button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px;
+    padding: 12px 22px; border-radius: 12px; font-weight: 600; text-decoration: none;
+    border: 1px solid var(--outline); color: var(--text); background: var(--surface);
+    transition: transform .2s, box-shadow .2s, border-color .2s;
+  }
+  .button:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 8px 28px rgba(96, 165, 250, 0.35); }
+  .button.primary:hover { box-shadow: 0 14px 36px rgba(96, 165, 250, 0.5); }
+  .button.primary .icon { animation: nudge 1.8s ease-in-out infinite; }
+  @keyframes nudge { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(3px); } }
+  .button:focus-visible, a:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+  .specs { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 26px; font: 0.82rem/1.3 var(--mono); color: var(--muted); }
+  .specs b { display: block; color: var(--text); font-size: 1.05rem; }
+
+  /* ---------- live cluster ---------- */
+  .cluster {
+    position: relative; border-radius: 28px; padding: 18px 22px 20px;
+    background: linear-gradient(160deg, #101a2b, #070b14 70%);
+    border: 1px solid var(--outline);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 6px rgba(14, 21, 34, 0.8);
+  }
+  .cluster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(120deg, rgba(255,255,255,0.07), transparent 35%); }
+  .cluster svg.dial { width: 100%; height: 100%; display: block; overflow: visible; }
+  .dial .tick { stroke: #33445f; stroke-width: 2; }
+  .dial .tick.major { stroke: #6b7c96; stroke-width: 3; }
+  .dial .num { fill: #6b7c96; font: 600 9px var(--mono); text-anchor: middle; }
+  .dial .track { stroke: #1a2638; }
+  .dial .fill { stroke: url(#speedGrad); filter: drop-shadow(0 0 6px rgba(96, 165, 250, 0.7)); }
+  .dial .needle { transform-origin: 150px 150px; }
+  .dial .speed { fill: var(--text); font: 700 46px var(--mono); text-anchor: middle; }
+  .dial .unit { fill: var(--muted); font: 600 10px var(--mono); text-anchor: middle; letter-spacing: 0.2em; }
+  .hud { margin-top: 6px; display: flex; gap: 12px; justify-content: space-between; align-items: flex-end; font-family: var(--mono); }
+  .gear { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 12px; border: 1px solid var(--outline); background: rgba(22, 32, 51, 0.8); font-size: 1.7rem; font-weight: 700; color: var(--ok); text-shadow: 0 0 12px rgba(74, 222, 128, 0.6); }
+  .gear small { display: block; font-size: 0.5rem; letter-spacing: 0.2em; color: var(--muted); text-shadow: none; margin-top: -6px; }
+  .turn { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--outline); background: rgba(22, 32, 51, 0.8); }
+  .turn svg { width: 30px; height: 30px; color: var(--accent); animation: blink 1.2s steps(2, jump-none) infinite; }
+  .turn b { display: block; font-size: 1.05rem; }
+  .turn span { font-size: 0.72rem; color: var(--muted); }
+  .tells { margin-bottom: 6px; display: flex; justify-content: space-between; font: 600 0.68rem var(--mono); letter-spacing: 0.14em; color: var(--muted); }
+  .tells i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; }
+  .tells i::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .tells i.bt::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 3s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  /* ---------- road ---------- */
+  .road { position: relative; height: 120px; margin: 8px 0 0; perspective: 260px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
+  .road::before {
+    content: ""; position: absolute; left: 50%; bottom: -40px; width: 900px; height: 520px; margin-left: -450px;
+    transform: rotateX(72deg); transform-origin: bottom;
+    background:
+      linear-gradient(90deg, transparent 49.4%, rgba(251, 191, 36, 0.85) 49.4%, rgba(251, 191, 36, 0.85) 50.6%, transparent 50.6%) 0 0 / 100% 80px,
+      linear-gradient(90deg, transparent 18%, rgba(96, 165, 250, 0.5) 18%, rgba(96, 165, 250, 0.5) 18.6%, transparent 18.6%, transparent 81.4%, rgba(96, 165, 250, 0.5) 81.4%, rgba(96, 165, 250, 0.5) 82%, transparent 82%),
+      linear-gradient(#0c1422, #0c1422);
+    -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
+    mask-image: linear-gradient(to top, #000 30%, transparent);
+    animation: road 0.7s linear infinite;
+  }
+  .road::before { background-repeat: repeat-y, no-repeat, no-repeat; }
+  @keyframes road { to { background-position: 0 80px, 0 0, 0 0; } }
+  .road::after { content: ""; position: absolute; inset: auto 0 0; height: 60%; background: linear-gradient(transparent, var(--ground)); }
+  .road.dashes::before { background-size: 100% 80px, 100% 100%, 100% 100%; }
+
+  /* ---------- sections ---------- */
+  section { padding: clamp(40px, 7vw, 80px) 0 0; }
+  .label { font: 600 0.75rem/1 var(--mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 12px; }
+  .label b { color: var(--accent); }
+  .label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--outline), transparent); }
+  h2 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.15; margin: 14px 0 24px; max-width: 22ch; }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; padding: 0; margin: 0; list-style: none; }
+  .card {
+    position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); padding: 20px;
+    transition: transform .25s, border-color .25s;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(96, 165, 250, 0.16), transparent 60%);
+  }
+  .card:hover { transform: translateY(-4px); border-color: rgba(96, 165, 250, 0.6); }
+  .card:hover::before { opacity: 1; }
+  .badge {
+    display: inline-grid; place-items: center; width: 46px; height: 46px; margin-bottom: 14px; border-radius: 13px;
+    background: var(--raised); color: var(--accent); box-shadow: inset 0 0 0 1px var(--outline); transition: transform .3s, box-shadow .3s, color .3s;
+  }
+  .card:hover .badge { transform: rotate(-8deg) scale(1.08); box-shadow: inset 0 0 0 1px var(--accent), 0 0 22px rgba(96, 165, 250, 0.35); }
+  .card.red .badge { color: var(--danger); }
+  .card.red:hover .badge { box-shadow: inset 0 0 0 1px var(--danger), 0 0 22px rgba(248, 113, 113, 0.35); }
+  .card.green .badge { color: var(--ok); }
+  .card.amber .badge { color: var(--warn); }
+  .card.violet .badge { color: var(--violet); }
+  .card strong { display: block; margin-bottom: 4px; font-size: 1.05rem; }
+  .card .text { color: var(--muted); }
+
+  /* ---------- phones ---------- */
+  .phones { display: flex; gap: 18px; overflow-x: auto; padding: 18px 20px 28px; margin: 0 -20px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .phones::-webkit-scrollbar { display: none; }
+  .phone {
+    margin: 0; flex: 0 0 clamp(210px, 64vw, 240px); scroll-snap-align: center; text-align: center;
+    transition: transform .4s cubic-bezier(.2, .8, .2, 1);
+  }
+  .phone .frame {
+    position: relative; padding: 8px; border-radius: 34px; background: linear-gradient(160deg, #1d2a40, #0a101b);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 1px #2b3a55;
+  }
+  .phone .frame::before { content: ""; position: absolute; top: 15px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #05080e; box-shadow: 0 0 0 2px #151f30; z-index: 1; }
+  .phone img { width: 100%; height: auto; display: block; border-radius: 27px; }
+  .phone figcaption { margin-top: 12px; font: 600 0.78rem var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+  @media (min-width: 860px) {
+    .phones { overflow: visible; justify-content: center; margin: 0; padding: 30px 0 10px; }
+    .phone { flex-basis: 23%; }
+    .phone:nth-child(1) { transform: rotate(-7deg) translateY(26px); }
+    .phone:nth-child(2) { transform: rotate(-2.5deg) translateY(4px); }
+    .phone:nth-child(3) { transform: rotate(2.5deg) translateY(4px); }
+    .phone:nth-child(4) { transform: rotate(7deg) translateY(26px); }
+    .phones:hover .phone { transform: none; }
+    .phone:hover { transform: translateY(-12px) scale(1.04) !important; z-index: 2; }
+  }
+
+  /* ---------- APKs ---------- */
+  .apks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+  .apk h3 { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; font: 700 1.15rem var(--mono); }
+  .apk h3 .icon { color: var(--accent); }
+  .apk .tag { margin-left: auto; font: 600 0.68rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--outline); color: var(--muted); }
+  .apk dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+  .apk dt { color: var(--muted); }
+  .apk dd { margin: 0; }
+  .hint { color: var(--muted); margin-top: 18px; }
+  code { background: var(--raised); padding: 1px 6px; border-radius: 6px; font: 0.88em var(--mono); }
+
+  /* ---------- notice ---------- */
+  .notice { display: grid; gap: 16px; border-left: 4px solid var(--warn); }
+  .notice p { margin: 0; display: flex; gap: 12px; align-items: flex-start; }
+  .notice .icon { color: var(--warn); margin-top: 0.2em; }
+
+  footer { margin: 72px 0 0; padding: 26px 0 40px; border-top: 1px solid var(--outline); color: var(--muted); font-size: 0.92rem; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+  .js .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .8, .2, 1); transition-delay: var(--delay, 0s); }
+  .js .reveal.in { opacity: 1; transform: none; }
+  .js .phone.reveal.in { transform: none; }
+  @media (min-width: 860px) {
+    .js .phone.reveal { opacity: 0; transform: translateY(60px) rotate(0); }
+    .js .phone.reveal.in:nth-child(1) { opacity: 1; transform: rotate(-7deg) translateY(26px); }
+    .js .phone.reveal.in:nth-child(2) { opacity: 1; transform: rotate(-2.5deg) translateY(4px); }
+    .js .phone.reveal.in:nth-child(3) { opacity: 1; transform: rotate(2.5deg) translateY(4px); }
+    .js .phone.reveal.in:nth-child(4) { opacity: 1; transform: rotate(7deg) translateY(26px); }
+    .js .phones:hover .phone.reveal.in { transform: none; }
+  }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; }
+    .cluster { max-width: 440px; width: 100%; margin: 8px auto 0; }
+  }
+  @media (max-width: 560px) {
+    .bar nav { display: none; }
+    .actions .button { flex: 1 1 100%; }
+    .cluster { padding: 16px; border-radius: 22px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .js .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 17a9 9 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.2"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M17 21v-7a4 4 0 0 0-4-4H5"/><path d="M9 6l-4 4 4 4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0 5 5L12 18l-3 3-3-3 3-3 7.5-7.5"/><path d="M14.5 5.5l2-2a4 4 0 0 1 4 4l-2 2"/></symbol>
+  <symbol id="i-sos" viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-helmet" viewBox="0 0 24 24"><path d="M4 16a8 8 0 0 1 16 0v2H4z"/><path d="M12 8v4h8"/><path d="M8 18v2"/><path d="M16 18v2"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12h6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5"/></symbol>
+  <symbol id="logo" viewBox="0 0 108 108">
+    <rect width="108" height="108" rx="24" fill="#0E1522"/>
+    <path d="M35.62,72.38A26,26 0 1,1 72.38,72.38" fill="none" stroke="#233149" stroke-width="7" stroke-linecap="round"/>
+    <path d="M35.62,72.38A26,26 0 1,1 78.43,45.11" fill="none" stroke="#60A5FA" stroke-width="7" stroke-linecap="round"/>
+    <path d="M54,36L66,66L54,59L42,66Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<div class="wrap">
+  <div class="bar">
+    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>RaidOS</a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#screens">Screens</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/The-Yantra-Project/RaidOS">GitHub</a>
+    </nav>
+  </div>
+
+  <header class="hero" id="top">
+    <div class="reveal">
+      <span class="eyebrow">Open source · Android 14+</span>
+      <h1>Your Raider,<br><span class="grad">on your terms.</span></h1>
+      <p class="lede">RaidOS is a companion app for the Raider 125 with SmartXonnect. It shows the bike's live data, puts turn-by-turn arrows on the cluster, and keeps your rides and garage on your phone.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/The-Yantra-Project/RaidOS/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download the APK</a>
+        <a class="button" href="https://github.com/The-Yantra-Project/RaidOS"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg>Source on GitHub</a>
+      </div>
+      <div class="specs">
+        <span><b>GPL v3</b>licence</span>
+        <span><b>0</b>accounts needed</span>
+        <span><b>3</b>navigation modes</span>
+      </div>
+    </div>
+
+    <div class="cluster reveal" style="--delay:.15s" role="img" aria-label="Animated illustration of a bike cluster showing speed, gear and a left turn in 250 metres">
+      <div class="tells" aria-hidden="true"><i>ECO</i><i class="bt">LINK</i><span id="clock">12:00</span></div>
+      <svg class="dial" viewBox="0 0 300 260" aria-hidden="true">
+        <defs>
+          <linearGradient id="speedGrad" x1="0" x2="1"><stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#A78BFA"/></linearGradient>
+        </defs>
+        <g id="ticks"></g>
+        <path class="track" d="M 61.6 238.4 A 125 125 0 1 1 238.4 238.4" fill="none" stroke-width="10" stroke-linecap="round"/>
+        <path class="fill" id="fill" pathLength="100" d="M 61.6 238.4 A 125 125 0 1 1 238.4 238.4" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="70"/>
+        <g class="needle" id="needle" style="transform: rotate(-60deg)">
+          <path d="M150 150 L150 48" stroke="#F87171" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="150" cy="150" r="9" fill="#0E1522" stroke="#F87171" stroke-width="3"/>
+        </g>
+        <text class="speed" id="speed" x="150" y="205">42</text>
+        <text class="unit" x="150" y="222">KM/H</text>
+      </svg>
+      <div class="hud" aria-hidden="true">
+        <div class="gear"><span id="gear">3</span><small>GEAR</small></div>
+        <div class="turn">
+          <svg viewBox="0 0 24 24" class="icon"><use href="#i-turn"/></svg>
+          <div><b id="dist">250 m</b><span>Left · MG Road</span></div>
+        </div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<div class="road dashes" aria-hidden="true"></div>
+
+<main class="wrap">
+  <section id="features">
+    <div class="label reveal"><b>01</b> Features</div>
+    <h2 class="reveal">Everything the cluster can't tell you on its own.</h2>
+    <ul class="features">
+      <li class="card reveal"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-gauge"/></svg></span><strong>Live ride screen</strong><span class="text">Speed, gear, ride mode, fuel and trips, read straight from the bike.</span></li>
+      <li class="card violet reveal" style="--delay:.06s"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-turn"/></svg></span><strong>Turns on the cluster</strong><span class="text">From the Google Maps app, from RaidOS's own OpenStreetMap navigation, or from Google in-app navigation in the full APK.</span></li>
+      <li class="card green reveal" style="--delay:.12s"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg></span><strong>Rides and parking</strong><span class="text">Every ride recorded with its route, and where you parked.</span></li>
+      <li class="card amber reveal"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg></span><strong>Garage</strong><span class="text">Fuel log, service schedule, expenses and document reminders.</span></li>
+      <li class="card red reveal" style="--delay:.06s"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-sos"/></svg></span><strong>SOS</strong><span class="text">A countdown that texts your emergency contacts, which you can cancel.</span></li>
+      <li class="card reveal" style="--delay:.12s"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-helmet"/></svg></span><strong>Helmet intercom</strong><span class="text">See at a glance whether the bike and the helmet are connected.</span></li>
+      <li class="card violet reveal"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg></span><strong>Shortcuts</strong><span class="text">Jump to SOS, parking, fuel or your last ride from the launcher icon.</span></li>
+      <li class="card green reveal" style="--delay:.06s"><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span><strong>No account</strong><span class="text">Your data stays on your phone unless you turn on Drive sync in the full APK.</span></li>
+    </ul>
+  </section>
+
+  <section id="screens">
+    <div class="label reveal"><b>02</b> Screens</div>
+    <h2 class="reveal">Dark, calm, readable at a glance.</h2>
+    <div class="phones">
+      <figure class="phone reveal"><div class="frame"><img src="screenshots/home.png" width="720" height="1495" alt="Home screen with map and search" loading="lazy"></div><figcaption>Home</figcaption></figure>
+      <figure class="phone reveal" style="--delay:.08s"><div class="frame"><img src="screenshots/history.png" width="720" height="1495" alt="Ride history with map and totals" loading="lazy"></div><figcaption>History</figcaption></figure>
+      <figure class="phone reveal" style="--delay:.16s"><div class="frame"><img src="screenshots/garage.png" width="720" height="1495" alt="Garage with fuel, service and documents" loading="lazy"></div><figcaption>Garage</figcaption></figure>
+      <figure class="phone reveal" style="--delay:.24s"><div class="frame"><img src="screenshots/settings.png" width="720" height="1495" alt="Settings with navigation choices" loading="lazy"></div><figcaption>Settings</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="label reveal"><b>03</b> Download</div>
+    <h2 class="reveal">Pick your APK.</h2>
+    <div class="apks">
+      <div class="card apk reveal">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>free<span class="tag">No Google</span></h3>
+        <dl><dt>Navigation</dt><dd>Google Maps app feed and OpenStreetMap</dd><dt>Google</dt><dd>None</dd></dl>
+      </div>
+      <div class="card apk reveal" style="--delay:.1s">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-stack"/></svg>full<span class="tag">Everything</span></h3>
+        <dl><dt>Navigation</dt><dd>All of free, plus Google in-app navigation</dd><dt>Google</dt><dd>Navigation SDK and Drive sync</dd></dl>
+      </div>
+    </div>
+    <p class="hint reveal">Pick <code>arm64-v8a</code> for almost any phone from the last eight years, or <code>armeabi-v7a</code> for older 32-bit phones. Android 14 or newer is needed.</p>
+    <div class="actions reveal">
+      <a class="button primary" href="https://github.com/The-Yantra-Project/RaidOS/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Latest release</a>
+    </div>
+  </section>
+
+  <section id="notes">
+    <div class="label reveal"><b>04</b> Read this first</div>
+    <div class="card notice reveal" style="margin-top:20px" aria-label="Disclaimer">
+      <p><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg><span><strong>Built mostly by AI.</strong> Most of RaidOS's code was written by an AI coding assistant (Claude), with a human directing the work, reviewing the changes and testing them on a real phone and bike. Read the code before you trust it with anything that matters.</span></p>
+      <p><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span><strong>Not affiliated with TVS Motor Company.</strong> TVS, Raider and SmartXonnect are trademarks of their owners. The bike's Bluetooth protocol was worked out from captures and is partly guessed, so there might be some bugs.</span></p>
+      <p><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span><strong>No warranty.</strong> RaidOS is provided as is, without warranty of any kind, either expressed or implied, including the implied warranties of merchantability and fitness for a particular purpose. You use it at your own risk; the authors are not liable for any damage or loss that comes from using it. See sections 15 and 16 of the <a href="https://github.com/The-Yantra-Project/RaidOS/blob/main/LICENSE">GNU GPL v3</a> for the full terms.</span></p>
+    </div>
+  </section>
+
+  <footer>
+    <span>Part of <a href="https://github.com/The-Yantra-Project">The Yantra Project</a> · Source on <a href="https://github.com/The-Yantra-Project/RaidOS">GitHub</a></span>
+    <span>Free software under the <a href="https://github.com/The-Yantra-Project/RaidOS/blob/main/LICENSE">GNU GPL v3</a></span>
+  </footer>
+</main>
+
+<script>
+  // Dial: 240° sweep from -120° to +120°, 0–120 km/h.
+  const ticks = document.getElementById("ticks");
+  for (let v = 0; v <= 120; v += 5) {
+    const a = (-210 + v * 2) * Math.PI / 180, major = v % 20 === 0;
+    const r1 = major ? 104 : 108, r2 = 114;
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", 150 + r1 * Math.cos(a)); line.setAttribute("y1", 150 + r1 * Math.sin(a));
+    line.setAttribute("x2", 150 + r2 * Math.cos(a)); line.setAttribute("y2", 150 + r2 * Math.sin(a));
+    line.setAttribute("class", major ? "tick major" : "tick");
+    ticks.appendChild(line);
+    if (major) {
+      const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      t.setAttribute("x", 150 + 92 * Math.cos(a)); t.setAttribute("y", 153 + 92 * Math.sin(a));
+      t.setAttribute("class", "num"); t.textContent = v;
+      ticks.appendChild(t);
+    }
+  }
+
+  const needle = document.getElementById("needle"), fill = document.getElementById("fill");
+  const speedText = document.getElementById("speed"), gearText = document.getElementById("gear");
+  const distText = document.getElementById("dist"), clock = document.getElementById("clock");
+  const gearFor = (s) => s < 3 ? "N" : s < 18 ? 1 : s < 32 ? 2 : s < 48 ? 3 : s < 64 ? 4 : 5;
+  const show = (s, d) => {
+    needle.style.transform = `rotate(${-120 + s * 2}deg)`;
+    fill.setAttribute("stroke-dashoffset", 100 - s / 1.2);
+    speedText.textContent = Math.round(s);
+    gearText.textContent = gearFor(s);
+    distText.textContent = d < 1000 ? `${Math.max(0, Math.round(d / 10) * 10)} m` : `${(d / 1000).toFixed(1)} km`;
+  };
+  const tick = () => { const n = new Date(); clock.textContent = n.toTimeString().slice(0, 5); };
+  tick(); setInterval(tick, 15000);
+
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    show(42, 250);
+  } else {
+    // A loop: pull away, cruise, brake for the turn, take it, repeat.
+    const cycle = 14000;
+    const profile = (t) => {
+      if (t < 0.25) return 70 * (1 - Math.pow(1 - t / 0.25, 3));
+      if (t < 0.6) return 70 + 6 * Math.sin((t - 0.25) * 30);
+      if (t < 0.85) return 70 - 52 * ((t - 0.6) / 0.25);
+      return 18 - 18 * ((t - 0.85) / 0.15);
+    };
+    const start = performance.now();
+    const frame = (now) => {
+      const t = ((now - start) % cycle) / cycle;
+      show(profile(t), 1200 * (1 - t));
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  document.querySelectorAll(".card").forEach((card) => {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      card.style.setProperty("--my", `${e.clientY - r.top}px`);
+    });
+  });
+
+  const items = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+    }, { threshold: 0.12 });
+    items.forEach((el) => seen.observe(el));
+  } else {
+    items.forEach((el) => el.classList.add("in"));
+  }
+</script>
+</body>
+</html>

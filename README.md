@@ -2,9 +2,36 @@
 
 # RaidOS
 
-Companion app for the TVS Raider 125 (SmartXonnect) and a C5S helmet intercom.
+Companion app for the Raider 125 (SmartXonnect) and a helmet intercom.
 
-Planning docs are kept locally and are not in git: `SPEC.md` (what it does and why), `MODULES.md` (how the code is split) and `PROTOCOL.md` (the bike's Bluetooth protocol).
+- Website: <https://the-yantra-project.github.io/RaidOS/>
+- Source: <https://github.com/The-Yantra-Project/RaidOS>
+- Part of [The Yantra Project](https://github.com/The-Yantra-Project)
+
+> [!IMPORTANT]
+> **Built mostly by AI.** Most of RaidOS's code was written by an AI coding assistant (Claude), with a human directing the work, reviewing the changes and testing them on a real phone and bike. Read the code before you trust it with anything that matters, and report what you find.
+>
+> **Not affiliated with TVS Motor Company.** RaidOS is an independent project. TVS, Raider and SmartXonnect are trademarks of their owners. The bike's Bluetooth protocol was worked out from captures and is partly guessed, so there might be some bugs.
+>
+> **No warranty.** RaidOS is provided as is, without warranty of any kind, either expressed or implied, including the implied warranties of merchantability and fitness for a particular purpose. You use it at your own risk; the authors are not liable for any damage or loss that comes from using it. See sections 15 and 16 of the GNU GPL v3 for the full terms.
+
+## Features
+
+- Live ride screen with the bike's speed, gear, ride mode, fuel and trip data.
+- Turn-by-turn arrows on the cluster from the Google Maps app, from RaidOS's own OpenStreetMap navigation, or (full APK) from Google in-app navigation.
+- Ride history, where-did-I-park, and a garage for fuel, services, expenses and documents.
+- SOS countdown that texts your emergency contacts.
+- Helmet intercom status, launcher shortcuts, and (full APK) Google Drive sync between phones.
+- No account. Your data stays on your phone unless you turn on Drive sync.
+
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/home.png" width="200" alt="Home screen">
+  <img src="docs/screenshots/history.png" width="200" alt="Ride history">
+  <img src="docs/screenshots/garage.png" width="200" alt="Garage">
+  <img src="docs/screenshots/settings.png" width="200" alt="Settings">
+</p>
 
 ## Build
 
