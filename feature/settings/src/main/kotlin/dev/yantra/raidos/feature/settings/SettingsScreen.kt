@@ -1,6 +1,7 @@
 package dev.yantra.raidos.feature.settings
 
 import android.Manifest
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +67,7 @@ import dev.yantra.raidos.core.designsystem.Segmented
 import dev.yantra.raidos.core.map.GoogleCloudKeys
 import dev.yantra.raidos.core.map.NavProviderId
 import dev.yantra.raidos.data.repo.DataLayer
+import dev.yantra.raidos.data.repo.DriveSync
 import kotlinx.coroutines.launch
 
 private val pairPermissions = arrayOf(
@@ -99,6 +101,7 @@ fun SettingsScreen(
     onNavChoice: (NavProviderId) -> Unit,
     onKeysSaved: () -> Unit,
     modifier: Modifier = Modifier,
+    googleNav: Boolean = true,
 ) {
     val context = LocalContext.current
     var address by remember { mutableStateOf(BikePairing.address(context)) }
@@ -182,9 +185,23 @@ fun SettingsScreen(
         )
 
         MonoLabel("Navigation", Modifier.padding(top = 8.dp), icon = RaidIcons.Nav)
-        val providers = listOf(NavProviderId.GoogleMapsApp, NavProviderId.GoogleInApp, NavProviderId.Osm)
+        // The free APK has no Google in-app navigation, so it offers two choices.
+        val providers =
+            listOfNotNull(
+                NavProviderId.GoogleMapsApp,
+                NavProviderId.GoogleInApp.takeIf {
+                    googleNav
+                },
+                NavProviderId.Osm,
+            )
         Segmented(
-            listOf("Maps app", "Google", "OSM"),
+            providers.map {
+                when (it) {
+                    NavProviderId.GoogleMapsApp -> "Maps app"
+                    NavProviderId.GoogleInApp -> "Google"
+                    NavProviderId.Osm -> "OSM"
+                }
+            },
             providers.indexOf(navChoice).coerceAtLeast(0),
             onSelect = { onNavChoice(providers[it]) },
         )
@@ -204,8 +221,15 @@ fun SettingsScreen(
             ClusterTestCard()
         }
 
-        MonoLabel("Google Cloud", Modifier.padding(top = 8.dp))
-        GoogleCloudCard(onKeysSaved)
+        if (DriveSync.available) {
+            MonoLabel("Backup and sync", Modifier.padding(top = 8.dp))
+            DriveSyncCard()
+        }
+
+        if (googleNav || DriveSync.available) {
+            MonoLabel("Google Cloud", Modifier.padding(top = 8.dp))
+            GoogleCloudCard(onKeysSaved)
+        }
 
         MonoLabel("Riding", Modifier.padding(top = 8.dp))
         RaidCard(padding = 0.dp) {
@@ -307,6 +331,58 @@ private fun ClusterTestCard() {
                 color = if (running == null) RaidColors.TextMuted else RaidColors.Connected,
                 fontSize = 12.sp,
             )
+        }
+    }
+}
+
+/** Google Drive sync: on and off, last run, and whether ride files wait for Wi-Fi. */
+@Composable
+private fun DriveSyncCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val status by remember { DriveSync.status(context) }.collectAsStateWithLifecycle(null)
+    var error by remember { mutableStateOf<String?>(null) }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        error = DriveSync.turnOnResult(context, r.data)
+    }
+    val s = status ?: return
+    val detail = when {
+        error != null -> error!!
+        !s.on -> "Off. Rides and garage stay on this phone."
+        s.problem != null -> s.problem!!
+        s.lastOkMs != null -> "Synced " + DateUtils.getRelativeTimeSpanString(s.lastOkMs!!)
+        else -> "Waiting for the first sync"
+    }
+    RaidCard(padding = 0.dp) {
+        SettingRow(RaidIcons.Cloud, "Google Drive", detail) {
+            if (s.on) {
+                TextButton(onClick = { DriveSync.turnOff(context) }) { Text("Turn off") }
+            } else {
+                TextButton(onClick = {
+                    error = null
+                    scope.launch {
+                        try {
+                            DriveSync.turnOn(context)?.let { consent.launch(IntentSenderRequest.Builder(it).build()) }
+                        } catch (e: Exception) {
+                            error = "Could not reach Google: ${e.message}"
+                        }
+                    }
+                }) { Text("Turn on") }
+            }
+        }
+        if (s.on) {
+            SettingRow(
+                RaidIcons.Download,
+                "Ride files on Wi-Fi only",
+                "GPS and bike data for each ride",
+            ) {
+                Switch(checked = s.rideFilesOnWifiOnly, onCheckedChange = {
+                    DriveSync.setRideFilesOnWifiOnly(context, it)
+                })
+            }
+            TextButton(onClick = {
+                DriveSync.request(context, now = true)
+            }, Modifier.padding(start = 8.dp)) { Text("Sync now") }
         }
     }
 }

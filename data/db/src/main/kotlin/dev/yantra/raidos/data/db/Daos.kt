@@ -56,6 +56,10 @@ interface TripDao {
     /** Every row changed after [sinceMs], tombstones included, for sync. */
     @Query("SELECT * FROM trips WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun changedSince(sinceMs: Long): List<TripEntity>
+
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM trips WHERE id = :id")
+    suspend fun stamp(id: String): SyncStamp?
 }
 
 /**
@@ -83,6 +87,10 @@ interface ParkingDao {
 
     @Query("SELECT * FROM parking_spots WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun changedSince(sinceMs: Long): List<ParkingSpotEntity>
+
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM parking_spots WHERE id = :id")
+    suspend fun stamp(id: String): SyncStamp?
 }
 
 /** Garage: fuel, service, expenses and documents. */
@@ -138,14 +146,30 @@ interface GarageDao {
     @Query("SELECT * FROM fuel_entries WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun fuelChangedSince(sinceMs: Long): List<FuelEntryEntity>
 
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM fuel_entries WHERE id = :id")
+    suspend fun stampFuel(id: String): SyncStamp?
+
     @Query("SELECT * FROM service_records WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun serviceChangedSince(sinceMs: Long): List<ServiceRecordEntity>
+
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM service_records WHERE id = :id")
+    suspend fun stampService(id: String): SyncStamp?
 
     @Query("SELECT * FROM expenses WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun expensesChangedSince(sinceMs: Long): List<ExpenseEntity>
 
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM expenses WHERE id = :id")
+    suspend fun stampExpense(id: String): SyncStamp?
+
     @Query("SELECT * FROM documents WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun documentsChangedSince(sinceMs: Long): List<VehicleDocumentEntity>
+
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM documents WHERE id = :id")
+    suspend fun stampDocument(id: String): SyncStamp?
 }
 
 /** Emergency contacts in call order. */
@@ -166,4 +190,11 @@ interface ContactDao {
 
     @Query("SELECT * FROM emergency_contacts WHERE updated_at_ms > :sinceMs ORDER BY updated_at_ms")
     suspend fun changedSince(sinceMs: Long): List<EmergencyContactEntity>
+
+    /** Change time and device of a row, deleted ones included, for the sync newer-wins check. */
+    @Query("SELECT updated_at_ms AS updatedAtMs, device_id AS deviceId FROM emergency_contacts WHERE id = :id")
+    suspend fun stamp(id: String): SyncStamp?
 }
+
+/** When a row last changed, and on which phone. */
+data class SyncStamp(val updatedAtMs: Long, val deviceId: String)

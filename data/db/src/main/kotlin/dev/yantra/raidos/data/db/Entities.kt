@@ -8,6 +8,12 @@ import dev.yantra.raidos.core.model.DocumentKind
 import dev.yantra.raidos.core.model.ExpenseCategory
 import dev.yantra.raidos.core.model.ServiceKind
 import java.time.LocalDate
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
  * Sync columns shared by every table; see `SyncMeta` in core:model.
@@ -18,6 +24,7 @@ import java.time.LocalDate
  *     deviceId: Phone that made the last change.
  *     deleted: Tombstone; rows are never hard-deleted so the deletion can sync.
  */
+@Serializable
 data class SyncColumns(
     val id: String,
     @ColumnInfo(name = "updated_at_ms") val updatedAtMs: Long,
@@ -34,6 +41,7 @@ data class SyncColumns(
  *     route: Encoded route line (`RouteLine.encode`), null until the trip ends.
  *     minLat: Route bounding box, for viewport queries; null without a route.
  */
+@Serializable
 @Entity(
     tableName = "trips",
     primaryKeys = ["id"],
@@ -75,6 +83,7 @@ data class TripEntity(
 }
 
 /** Where the bike was parked. */
+@Serializable
 @Entity(tableName = "parking_spots", primaryKeys = ["id"], indices = [Index("saved_at_ms"), Index("updated_at_ms")])
 data class ParkingSpotEntity(
     @Embedded val sync: SyncColumns,
@@ -86,6 +95,7 @@ data class ParkingSpotEntity(
 )
 
 /** One fill-up. */
+@Serializable
 @Entity(tableName = "fuel_entries", primaryKeys = ["id"], indices = [Index("at_ms"), Index("updated_at_ms")])
 data class FuelEntryEntity(
     @Embedded val sync: SyncColumns,
@@ -97,6 +107,7 @@ data class FuelEntryEntity(
 )
 
 /** One service visit. */
+@Serializable
 @Entity(tableName = "service_records", primaryKeys = ["id"], indices = [Index("at_ms"), Index("updated_at_ms")])
 data class ServiceRecordEntity(
     @Embedded val sync: SyncColumns,
@@ -110,6 +121,7 @@ data class ServiceRecordEntity(
 )
 
 /** One expense outside fuel and service. */
+@Serializable
 @Entity(tableName = "expenses", primaryKeys = ["id"], indices = [Index("at_ms"), Index("updated_at_ms")])
 data class ExpenseEntity(
     @Embedded val sync: SyncColumns,
@@ -120,15 +132,17 @@ data class ExpenseEntity(
 )
 
 /** A document with an expiry date. */
+@Serializable
 @Entity(tableName = "documents", primaryKeys = ["id"], indices = [Index("expires_on"), Index("updated_at_ms")])
 data class VehicleDocumentEntity(
     @Embedded val sync: SyncColumns,
     val kind: DocumentKind,
-    @ColumnInfo(name = "expires_on") val expiresOn: LocalDate,
+    @ColumnInfo(name = "expires_on") @Serializable(with = LocalDateAsText::class) val expiresOn: LocalDate,
     val number: String? = null,
 )
 
 /** Someone who gets the SOS SMS; [position] orders the list and the first one may be called. */
+@Serializable
 @Entity(tableName = "emergency_contacts", primaryKeys = ["id"], indices = [Index("updated_at_ms")])
 data class EmergencyContactEntity(
     @Embedded val sync: SyncColumns,
@@ -136,3 +150,12 @@ data class EmergencyContactEntity(
     val phone: String,
     val position: Int,
 )
+
+/** Dates travel between phones as ISO text, such as 2027-03-31. */
+object LocalDateAsText : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("LocalDate", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
+
+    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+}

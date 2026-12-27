@@ -1,6 +1,7 @@
 package dev.yantra.raidos.data.repo
 
 import android.content.Context
+import androidx.room.InvalidationTracker
 import dev.yantra.raidos.core.model.EmergencyContact
 import dev.yantra.raidos.core.model.LatLng
 import dev.yantra.raidos.core.model.ParkingSpot
@@ -157,9 +158,29 @@ class DataLayer(private val context: Context) {
         GarageStore(database.garage(), context.getSharedPreferences("garage", Context.MODE_PRIVATE), { deviceId })
     }
 
-    /** Schedules background upkeep (ride compaction, garage reminders); safe to call on every start. */
+    /** Schedules background upkeep (ride compaction, garage reminders, Drive sync); call once per app start. */
     fun scheduleMaintenance() {
         CompactRidesWorker.schedule(context)
         GarageReminderWorker.schedule(context)
+        DriveSync.request(context, now = true)
+        // Any edit, a finished ride included, asks for a sync; Room batches the notifications.
+        database.invalidationTracker.addObserver(
+            object : InvalidationTracker.Observer(SYNCED_TABLES) {
+                override fun onInvalidated(tables: Set<String>) = DriveSync.request(context)
+            },
+        )
+    }
+
+    private companion object {
+        val SYNCED_TABLES =
+            arrayOf(
+                "trips",
+                "parking_spots",
+                "fuel_entries",
+                "service_records",
+                "expenses",
+                "documents",
+                "emergency_contacts",
+            )
     }
 }

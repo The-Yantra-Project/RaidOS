@@ -2,6 +2,7 @@ plugins {
     id("raidos.android.library")
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 room {
@@ -16,6 +17,7 @@ dependencies {
     api(project(":core:model"))
     api(libs.androidx.room.runtime)
     api(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.serialization.json)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.robolectric)

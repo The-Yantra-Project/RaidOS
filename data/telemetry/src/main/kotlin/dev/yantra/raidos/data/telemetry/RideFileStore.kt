@@ -126,6 +126,21 @@ class RideFileStore(private val dir: File, private val nowMs: () -> Long = Syste
         false
     }
 
+    /**
+     * A ride's samples in the packed format, for upload; packs a raw ride in memory.
+     *
+     * Returns:
+     *     The bytes, or null when the ride has no samples.
+     *
+     * Raises:
+     *     CorruptRideException: The file cannot be decoded.
+     */
+    fun packedBytes(rideId: String): ByteArray? = when (storage(rideId)) {
+        RideStorage.Packed -> packedFile(rideId).readBytes()
+        RideStorage.Raw -> PackedRideFormat.encode(RawRideFormat.read(rawFile(rideId)))
+        RideStorage.Missing -> null
+    }
+
     /** Returns the packed file of a ride for upload, or null if it has not been compacted. */
     fun packedFileOrNull(rideId: String): File? = packedFile(rideId).takeIf(File::exists)
 
