@@ -16,7 +16,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
         val version = gitVersion()
         extensions.configure<ApplicationExtension> {
-            namespace = RaidOs.APPLICATION_ID
+            namespace = RaidOs.NAMESPACE
             compileSdk = RaidOs.COMPILE_SDK
             compileSdkMinor = RaidOs.COMPILE_SDK_MINOR
             defaultConfig {

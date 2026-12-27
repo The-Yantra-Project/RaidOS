@@ -6,7 +6,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos">
+            android:targetPackage="io.github.the_yantra_project.raidos">
             <url-template android:value="raidos://open{?feature}" />
             <parameter
                 android:name="feature"
@@ -22,7 +22,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="dev.yantra.raidos.bridge.sos.SosActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
@@ -38,7 +38,7 @@
             android:action="android.intent.action.VIEW"
             android:data="raidos://open?feature=parking"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
@@ -54,7 +54,7 @@
             android:action="android.intent.action.VIEW"
             android:data="raidos://open?feature=fuel"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
@@ -70,7 +70,7 @@
             android:action="android.intent.action.VIEW"
             android:data="raidos://open?feature=last_ride"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
@@ -86,7 +86,7 @@
             android:action="android.intent.action.VIEW"
             android:data="raidos://open?feature=service"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
@@ -102,7 +102,7 @@
             android:action="android.intent.action.VIEW"
             android:data="raidos://open?feature=ride"
             android:targetClass="dev.yantra.raidos.MainActivity"
-            android:targetPackage="dev.yantra.raidos" />
+            android:targetPackage="io.github.the_yantra_project.raidos" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding
                 android:key="feature"
