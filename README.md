@@ -7,6 +7,7 @@ Companion app for the Raider 125 (SmartXonnect) and a helmet intercom.
 - Website: <https://the-yantra-project.github.io/RaidOS/>
 - Source: <https://github.com/The-Yantra-Project/RaidOS>
 - Part of [The Yantra Project](https://github.com/The-Yantra-Project)
+- Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md)
 
 > [!IMPORTANT]
 > **Built mostly by AI.** Most of RaidOS's code was written by an AI coding assistant (Claude), with a human directing the work, reviewing the changes and testing them on a real phone and bike. Read the code before you trust it with anything that matters, and report what you find.
@@ -33,118 +34,56 @@ Companion app for the Raider 125 (SmartXonnect) and a helmet intercom.
   <img src="docs/screenshots/settings.png" width="200" alt="Settings">
 </p>
 
-## Build
+## Quickstart
 
-Needs JDK 17 or newer and the Android SDK (platform 36), with `ANDROID_HOME` set.
+### 1. Install (about 5 minutes)
 
-```bash
-./gradlew assembleDebug
-```
+1. On your phone, open the [latest release](https://github.com/The-Yantra-Project/RaidOS/releases/latest) and download one APK (see [Download](#download) for which one).
+2. Open the downloaded file and allow your browser or file manager to install apps when Android asks.
+3. Open RaidOS and go through the five setup steps:
+   1. **Pair your bike:** turn the bike's ignition on and tap **Find my bike**, or skip and pair later from Settings.
+   2. **Your bike:** name, registration number, odometer and service dates. All of it is optional.
+   3. **Pick your intercom:** choose your helmet intercom if you have one.
+   4. **Permissions:** location for rides and maps, nearby devices for the bike and intercom, notifications, and optionally Do Not Disturb and notification access.
+   5. **Emergency contacts:** the people SOS will text.
 
-```bash
-./gradlew installDebug
-```
+### 2. Pick a navigation mode
 
-Decode a Bluetooth capture:
+Under **Settings → Navigation**:
 
-```bash
-./gradlew :tools:snoop:run --args="/path/to/btsnoop_hci.log"
-```
+| Mode | Setup | Turn arrows on the cluster come from |
+|---|---|---|
+| **Maps app** (default) | Settings → Riding → Directions and calls → **Allow** (notification access) | the Google Maps app you already use |
+| **OSM** | none | RaidOS's own OpenStreetMap routing |
+| **Google** (full APK only) | your own Maps API key, below | Google's in-app navigation |
 
-## Developer setup
+### 3. Optional: your own Google Maps API key (full APK, about 15 minutes)
 
-Tooling (git hooks, release automation) is managed with [uv](https://docs.astral.sh/uv/).
+Only needed for the **Google** navigation mode.
 
-```bash
-uv sync
-```
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and link a billing account. Google's monthly free usage covers normal personal riding, but billing must be on.
+2. Under **APIs & Services → Library**, enable **Navigation SDK**, **Maps SDK for Android** and **Places API (New)**.
+3. Under **APIs & Services → Credentials**, choose **Create credentials → API key**.
+4. Restrict the key to **Android apps**, with:
+   - package name `io.github.the_yantra_project.raidos`;
+   - the SHA-1 of the APK you installed, which you get on a computer with `keytool -printcert -jarfile RaidOS-<version>-full-arm64-v8a.apk` (the `SHA1:` line).
 
-```bash
-uv run pre-commit install
-```
+   Also limit it to the three APIs above.
+5. In RaidOS, paste the key into **Settings → Google Cloud → Maps API key**, tap **Save**, and restart the app.
 
-| Hook stage | Checks |
-|---|---|
-| pre-commit | whitespace, line endings, merge markers, YAML/TOML/XML/JSON syntax, files over 1 MB, private keys, secrets (detect-secrets), Google API keys, keystores and `local.properties`, Spotless + ktlint formatting (auto-fixes), unit tests |
-| commit-msg | [Conventional Commits](https://www.conventionalcommits.org/) via commitizen |
-| pre-push | Android lint and an R8 release build |
+Google Drive sync (full APK) needs no setup of your own: it signs in through the project's Google Cloud app. Until that app is approved for public use, turning it on shows a Google error.
 
-Run every hook on the whole repo:
+## Download
 
-```bash
-uv run pre-commit run --all-files
-```
-
-If detect-secrets flags a false positive, mark it in the baseline:
-
-```bash
-uv run detect-secrets audit .secrets.baseline
-```
-
-The Google Maps API key and the OAuth client ID are typed into the app under Settings → Google Cloud and stay on the phone. For a build that should carry a default key, put `MAPS_API_KEY=…` in `local.properties`, which is git-ignored; a key typed in the app wins.
-
-## Versioning and releases
-
-The version comes from git tags only. The latest `vX.Y.Z` tag sets `versionName` (`X.Y.Z`, plus `-debug` for debug builds) and `versionCode` (`X * 1_000_000 + Y * 1_000 + Z`). Nothing in the source needs editing.
-
-To release, let commitizen pick the next [SemVer](https://semver.org/) version from the commits since the last tag (`fix` → patch, `feat` → minor, breaking change → major; while on 0.x, breaking changes bump the minor), update `CHANGELOG.md`, commit and tag:
-
-```bash
-uv run cz bump
-```
-
-Preview without changing anything:
-
-```bash
-uv run cz bump --dry-run
-```
-
-## GitHub releases
-
-Each release has two APKs per phone chip (`arm64-v8a` for nearly every phone from the last few years, `armeabi-v7a` for older 32-bit ones):
+Get the APKs from the [latest release](https://github.com/The-Yantra-Project/RaidOS/releases/latest). Each release has two APKs per phone chip: `arm64-v8a` for nearly every phone from the last few years, `armeabi-v7a` for older 32-bit ones. Android 14 or newer is needed.
 
 | APK | Has | Leaves out |
 |---|---|---|
 | `full` | Google in-app navigation, Google Drive sync | nothing |
 | `free` | only free software: OSM navigation, the Google Maps app's turn feed | Google's Navigation SDK and Play services |
 
-Both use the same app id and signing key, so installing one replaces the other and keeps your data. Location uses Android's own location service in both. Updates can be followed with [Obtainium](https://obtainium.imranr.dev/) pointed at the GitHub repo.
-
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds, signs and attaches both APKs plus `SHA256SUMS` to a GitHub release. It needs four repository secrets:
-
-| Secret | Value |
-|---|---|
-| `RAIDOS_KEYSTORE_BASE64` | the keystore file, as `base64 -w0 release.jks` |
-| `RAIDOS_KEYSTORE_PASSWORD` | keystore password |
-| `RAIDOS_KEY_ALIAS` | key alias |
-| `RAIDOS_KEY_PASSWORD` | key password |
-
-Create the key once and keep a backup off the computer; a lost key means users must uninstall to update:
-
-```bash
-keytool -genkeypair -v -keystore ~/raidos-release.jks -alias raidos -keyalg RSA -keysize 4096 -validity 10000
-```
-
-To sign a local release build, put the same four values in `local.properties` as `RAIDOS_KEYSTORE` (path relative to the repo), `RAIDOS_KEYSTORE_PASSWORD`, `RAIDOS_KEY_ALIAS` and `RAIDOS_KEY_PASSWORD`. Without them the release APKs are built unsigned.
-
-The release key has its own SHA-1, so Drive sync in release builds needs a second Android OAuth client in Google Cloud with that SHA-1 (`keytool -list -v -keystore ~/raidos-release.jks`).
+Both are signed with the same key, so installing one replaces the other and keeps your data. Updates can be followed with [Obtainium](https://obtainium.imranr.dev/) pointed at this repo.
 
 ## Licence
 
 GPL-3.0-only; see `LICENSE`.
-
-## Layout
-
-| Folder | What lives there |
-|---|---|
-| `app` | Application, manual DI (`AppGraph`), navigation |
-| `core/*` | Data types, design system, location, map interfaces |
-| `domain/*` | Trip and garage logic, pure Kotlin |
-| `data/*` | Room, telemetry storage, Drive sync, repositories |
-| `bike/*` | SmartXonnect protocol and Bluetooth link |
-| `nav/*` | Navigation providers: OSM, Google in-app (on-demand), Google Maps app |
-| `bridge/*` | Notifications, DND, SOS, App Actions |
-| `service/ride` | Foreground ride session |
-| `feature/*` | Screens |
-| `tools/snoop` | Laptop tool for HCI snoop logs |
-| `build-logic` | Convention plugins shared by every module |
