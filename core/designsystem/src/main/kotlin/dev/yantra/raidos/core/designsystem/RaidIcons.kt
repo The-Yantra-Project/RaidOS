@@ -81,6 +81,26 @@ object RaidIcons {
     val Drag: ImageVector by lazy { stroke("Drag", "M5 8h14M5 12h14M5 16h14") }
     val Contacts: ImageVector by lazy { stroke("Contacts", circle(12f, 9f, 3.5f), "M5 20a7 7 0 0 1 14 0") }
 
+    // Turn arrows: a stem from the bottom edge and one arrowhead, drawn thicker so they read at a glance.
+    // U-turn and roundabouts go clockwise, as in left-hand traffic.
+    val TurnStraight: ImageVector by lazy { turn("TurnStraight", "M12 21V4", "M6 10l6-6 6 6") }
+    val TurnLeft: ImageVector by lazy { turn("TurnLeft", "M16 21v-8a3 3 0 0 0-3-3H5", "M9 6l-4 4 4 4") }
+    val TurnRight: ImageVector by lazy { turn("TurnRight", "M8 21v-8a3 3 0 0 1 3-3h8", "M15 6l4 4-4 4") }
+    val TurnSlightLeft: ImageVector by lazy { turn("TurnSlightLeft", "M14 21v-7L7 7", "M7 13V7h6") }
+    val TurnSlightRight: ImageVector by lazy { turn("TurnSlightRight", "M10 21v-7l7-7", "M17 13V7h-6") }
+    val TurnSharpLeft: ImageVector by lazy { turn("TurnSharpLeft", "M17 21V5L6 16", "M6 10v6h6") }
+    val TurnSharpRight: ImageVector by lazy { turn("TurnSharpRight", "M7 21V5l11 11", "M18 10v6h-6") }
+    val TurnU: ImageVector by lazy { turn("TurnU", "M8 21V10a4 4 0 0 1 8 0v10", "M12 16l4 4 4-4") }
+    val TurnRoundabout: ImageVector by lazy {
+        turn("TurnRoundabout", circle(12f, 14.5f, 3.5f), "M12 21.5V18", "M12 11V3", "M8 7l4-4 4 4")
+    }
+    val TurnMerge: ImageVector by lazy { turn("TurnMerge", "M7 21v-4l5-5V4", "M17 21v-4l-5-5", "M7 9l5-5 5 5") }
+    val Arrive: ImageVector by lazy {
+        turn("Arrive", "M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z", circle(12f, 10f, 2f))
+    }
+
+    private fun turn(name: String, vararg paths: String) = stroke(name, *paths, width = 2.75f)
+
     private fun circle(cx: Float, cy: Float, r: Float) =
         "M${cx - r} $cy a$r $r 0 1 0 ${2 * r} 0 a$r $r 0 1 0 ${-2 * r} 0"
 
@@ -88,14 +108,14 @@ object RaidIcons {
         "M${x + r} $y h${w - 2 * r} a$r $r 0 0 1 $r $r v${h - 2 * r} a$r $r 0 0 1 ${-r} $r " +
             "h${-(w - 2 * r)} a$r $r 0 0 1 ${-r} ${-r} v${-(h - 2 * r)} a$r $r 0 0 1 $r ${-r} z"
 
-    private fun stroke(name: String, vararg paths: String): ImageVector =
+    private fun stroke(name: String, vararg paths: String, width: Float = 2f): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             paths.forEach { d ->
                 addPath(
                     pathData = addPathNodes(d),
                     fill = null,
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 2f,
+                    strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )

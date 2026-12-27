@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RaidOS</string>
-    <string name="title_nav_google">Google Maps navigation</string>
     <string name="shortcut_sos_short">SOS</string>
     <string name="shortcut_sos_long">Send SOS with my location</string>
     <string-array name="shortcut_sos_names">

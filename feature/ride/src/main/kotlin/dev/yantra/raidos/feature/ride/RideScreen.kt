@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -243,10 +242,10 @@ private fun TurnCard(m: Maneuver, modifier: Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    RaidIcons.Nav,
-                    contentDescription = m.type.name,
+                    m.type.icon(),
+                    contentDescription = m.type.label(),
                     tint = RaidColors.OnAccent,
-                    modifier = Modifier.size(30.dp).rotate(m.type.degrees()),
+                    modifier = Modifier.size(36.dp),
                 )
             }
             Column(Modifier.padding(start = 12.dp)) {
@@ -272,15 +271,34 @@ private fun TurnCard(m: Maneuver, modifier: Modifier) {
     }
 }
 
-private fun ManeuverType.degrees() = when (this) {
-    ManeuverType.SlightLeft -> -45f
-    ManeuverType.Left -> -90f
-    ManeuverType.SharpLeft -> -135f
-    ManeuverType.SlightRight, ManeuverType.Fork -> 45f
-    ManeuverType.Right -> 90f
-    ManeuverType.SharpRight -> 135f
-    ManeuverType.UTurn -> 180f
-    else -> 0f
+private fun ManeuverType.icon() = when (this) {
+    ManeuverType.Straight -> RaidIcons.TurnStraight
+    ManeuverType.SlightLeft -> RaidIcons.TurnSlightLeft
+    ManeuverType.Left -> RaidIcons.TurnLeft
+    ManeuverType.SharpLeft -> RaidIcons.TurnSharpLeft
+    ManeuverType.SlightRight, ManeuverType.Fork -> RaidIcons.TurnSlightRight
+    ManeuverType.Right -> RaidIcons.TurnRight
+    ManeuverType.SharpRight -> RaidIcons.TurnSharpRight
+    ManeuverType.UTurn -> RaidIcons.TurnU
+    ManeuverType.RoundaboutEnter, ManeuverType.RoundaboutExit -> RaidIcons.TurnRoundabout
+    ManeuverType.Merge -> RaidIcons.TurnMerge
+    ManeuverType.Arrive -> RaidIcons.Arrive
+}
+
+private fun ManeuverType.label() = when (this) {
+    ManeuverType.Straight -> "Go straight"
+    ManeuverType.SlightLeft -> "Slight left"
+    ManeuverType.Left -> "Turn left"
+    ManeuverType.SharpLeft -> "Sharp left"
+    ManeuverType.SlightRight -> "Slight right"
+    ManeuverType.Right -> "Turn right"
+    ManeuverType.SharpRight -> "Sharp right"
+    ManeuverType.UTurn -> "U-turn"
+    ManeuverType.RoundaboutEnter -> "Enter the roundabout"
+    ManeuverType.RoundaboutExit -> "Exit the roundabout"
+    ManeuverType.Merge -> "Merge"
+    ManeuverType.Fork -> "Keep at the fork"
+    ManeuverType.Arrive -> "Arrive"
 }
 
 @Composable
