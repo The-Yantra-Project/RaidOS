@@ -1,3 +1,13 @@
+## v0.2.0 (2026-12-30)
+
+### Feat
+
+- **trip**: end trips after 5 min engine-off or End ride, and drop trips under 200 m
+
+### Fix
+
+- **home**: show distance since the last fill as trip A
+
 ## v0.1.0 (2026-12-27)
 
 ### Feat
