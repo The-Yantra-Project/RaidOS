@@ -30,7 +30,6 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -102,7 +101,6 @@ fun HomeScreen(
     val fuel by remember { data.garage.fuel }.collectAsStateWithLifecycle(emptyList())
     val savedBars by remember { data.garage.bikeFuelBars }.collectAsStateWithLifecycle(null)
     val savedTripB by remember { data.garage.bikeTripBTenthKm }.collectAsStateWithLifecycle(null)
-    val tripAFrom by remember { data.garage.tripAFromKm }.collectAsStateWithLifecycle(null)
     val bike = liveBike()
     val fix = rememberFix()
     var query by rememberSaveable { mutableStateOf("") }
@@ -248,10 +246,8 @@ fun HomeScreen(
             FuelAndTrips(
                 bars = (if (live) bike.fuelBars else null) ?: savedBars,
                 live = live && bike.fuelBars != null,
-                tripAKm = tripAFrom?.let { (odometer - it).coerceAtLeast(0.0) },
+                tripAKm = fuel.firstOrNull()?.let { (odometer - it.odometerKm).coerceAtLeast(0.0) },
                 tripBKm = ((if (live) bike.tripBTenthKm else null) ?: savedTripB)?.div(10.0),
-                tripFKm = fuel.firstOrNull()?.let { (odometer - it.odometerKm).coerceAtLeast(0.0) },
-                onResetA = { data.garage.resetTripA(odometer) },
             )
             RaidCard(hero = true, padding = 16.dp) {
                 MonoLabel("Last 7 days", icon = RaidIcons.Trend)
@@ -301,25 +297,16 @@ private fun WeekStat(label: String, value: String, modifier: Modifier) {
 }
 
 /**
- * Fuel gauge from the bike's five bars, and trip meters A, B and F.
+ * Fuel gauge from the bike's five bars, and trip meters A and B.
  *
  * Args:
  *     bars: Fuel bars 0 to 5, live or last seen; null before the bike ever reported.
  *     live: Whether [bars] comes from the bike right now.
- *     tripAKm: Trip A, counted by the app from the last reset.
+ *     tripAKm: Trip A: distance since the last fuel fill, which is what the bike's trip A shows.
  *     tripBKm: Trip B, as the bike reports it.
- *     tripFKm: Distance since the last fuel fill.
- *     onResetA: Starts trip A again from the current odometer.
  */
 @Composable
-private fun FuelAndTrips(
-    bars: Int?,
-    live: Boolean,
-    tripAKm: Double?,
-    tripBKm: Double?,
-    tripFKm: Double?,
-    onResetA: () -> Unit,
-) {
+private fun FuelAndTrips(bars: Int?, live: Boolean, tripAKm: Double?, tripBKm: Double?) {
     val locale = LocalLocale.current.platformLocale
     val level = when {
         bars == null -> RaidColors.TextMuted
@@ -363,7 +350,7 @@ private fun FuelAndTrips(
                 "Trip A",
                 tripAKm?.let {
                     String.format(locale, "%.1f km", it)
-                } ?: "Not started",
+                } ?: "Log a fill",
                 Modifier.weight(1f),
             )
             WeekStat(
@@ -373,16 +360,6 @@ private fun FuelAndTrips(
                 } ?: "From bike",
                 Modifier.weight(1f),
             )
-            WeekStat(
-                "Trip F",
-                tripFKm?.let {
-                    String.format(locale, "%.1f km", it)
-                } ?: "Log a fill",
-                Modifier.weight(1f),
-            )
-        }
-        TextButton(onClick = onResetA, modifier = Modifier.padding(top = 2.dp)) {
-            Text(if (tripAKm == null) "Start trip A" else "Reset trip A")
         }
     }
 }
