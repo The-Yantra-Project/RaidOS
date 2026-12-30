@@ -26,8 +26,9 @@ class TripMachineTest {
     }
 
     @Test
-    fun `default grace window is two minutes`() {
+    fun `default windows are two minutes unplugged and five minutes engine off`() {
         assertEquals(2 * MIN, TRIP_END_GRACE_MS)
+        assertEquals(5 * MIN, TRIP_END_ENGINE_OFF_MS)
     }
 
     @Test
@@ -74,16 +75,61 @@ class TripMachineTest {
     }
 
     @Test
-    fun `engine auto-off with link up never ends the trip`() {
+    fun `short engine auto-off with link up keeps the trip`() {
         val (state, effects) =
             run(
                 TripEvent.LinkUp(0),
                 TripEvent.EngineOff(5 * MIN),
-                TripEvent.Tick(20 * MIN),
-                TripEvent.EngineOn(25 * MIN),
+                TripEvent.Tick(10 * MIN - 1),
+                TripEvent.EngineOn(10 * MIN - 1),
             )
-        assertEquals(TripState.Riding(0, 20 * MIN), state)
+        assertEquals(TripState.Riding(0, 5 * MIN - 1), state)
         assertEquals(listOf<TripEffect>(TripEffect.Started(0)), effects)
+    }
+
+    @Test
+    fun `engine off past the window ends the trip at the stop and the next start begins a new one`() {
+        val (state, effects) =
+            run(
+                TripEvent.LinkUp(0),
+                TripEvent.EngineOff(20 * MIN),
+                TripEvent.Tick(25 * MIN),
+                TripEvent.EngineOn(40 * MIN),
+            )
+        assertEquals(TripState.Riding(40 * MIN), state)
+        assertEquals(
+            listOf(TripEffect.Started(0), TripEffect.Ended(0, 20 * MIN, 0), TripEffect.Started(40 * MIN)),
+            effects,
+        )
+    }
+
+    @Test
+    fun `engine start after a missed engine-off tick still splits the rides`() {
+        val (state, effects) = run(TripEvent.EngineOn(30 * MIN), from = TripState.EngineAutoOff(0, MIN, 10 * MIN))
+        assertEquals(TripState.Riding(30 * MIN), state)
+        assertEquals(listOf(TripEffect.Ended(0, 10 * MIN, MIN), TripEffect.Started(30 * MIN)), effects)
+    }
+
+    @Test
+    fun `end ride while riding ends now and waits for the next engine start`() {
+        val (state, effects) = run(TripEvent.EndRequested(9 * MIN), from = TripState.Riding(0, MIN))
+        assertEquals(TripState.Connected, state)
+        assertEquals(listOf<TripEffect>(TripEffect.Ended(0, 9 * MIN, MIN)), effects)
+
+        val (next, started) = run(TripEvent.EngineOff(10 * MIN), TripEvent.EngineOn(11 * MIN), from = state)
+        assertEquals(TripState.Riding(11 * MIN), next)
+        assertEquals(listOf<TripEffect>(TripEffect.Started(11 * MIN)), started)
+    }
+
+    @Test
+    fun `end ride during auto-off or grace ends at the stop`() {
+        val autoOff = run(TripEvent.EndRequested(9 * MIN), from = TripState.EngineAutoOff(0, MIN, 8 * MIN))
+        assertEquals(TripState.Connected to listOf<TripEffect>(TripEffect.Ended(0, 8 * MIN, MIN)), autoOff)
+
+        val grace = run(TripEvent.EndRequested(9 * MIN), from = TripState.Grace(0, MIN, 8 * MIN))
+        assertEquals(TripState.Idle to listOf<TripEffect>(TripEffect.Ended(0, 8 * MIN, MIN)), grace)
+
+        assertEquals(TripState.Idle to emptyList(), run(TripEvent.EndRequested(1)))
     }
 
     @Test
@@ -132,9 +178,10 @@ class TripMachineTest {
     }
 
     @Test
-    fun `deadline is only set while in grace`() {
+    fun `deadline is only set while in grace or engine off`() {
         val grace = TripState.Grace(0, 0, 10 * MIN)
         assertEquals(12 * MIN, machine.deadlineMs(grace))
+        assertEquals(15 * MIN, machine.deadlineMs(TripState.EngineAutoOff(0, 0, 10 * MIN)))
         assertNull(machine.deadlineMs(TripState.Riding(0)))
         assertNull(machine.deadlineMs(TripState.Idle))
     }

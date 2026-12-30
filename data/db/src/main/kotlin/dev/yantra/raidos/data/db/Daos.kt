@@ -40,6 +40,10 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE deleted = 0 AND end_ms IS NULL ORDER BY start_ms DESC LIMIT 1")
     suspend fun open(): TripEntity?
 
+    /** Whether a ride is being recorded, for the End ride button. */
+    @Query("SELECT EXISTS(SELECT 1 FROM trips WHERE deleted = 0 AND end_ms IS NULL)")
+    fun observeRecording(): Flow<Boolean>
+
     /** Totals for the landing screen: count, distance and riding time of ended rides since [fromMs]. */
     @Query(
         """

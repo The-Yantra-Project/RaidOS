@@ -2,6 +2,8 @@ package dev.yantra.raidos.data.repo
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import dev.yantra.raidos.core.model.BikeChannel
+import dev.yantra.raidos.core.model.BikeSample
 import dev.yantra.raidos.core.model.GpsSample
 import dev.yantra.raidos.data.db.RaidOsDatabase
 import dev.yantra.raidos.data.telemetry.RideFileStore
@@ -69,12 +71,38 @@ class RideRecorderTest {
 
         val restarted = recorder()
         restarted.resume()
-        (11L..20L).forEach { restarted.record(fix(it)) }
-        val next = restarted.start(30_000)
+        (11L..30L).forEach { restarted.record(fix(it)) }
+        val next = restarted.start(40_000)
 
         val closed = assertNotNull(db.trips().byId(stale))
-        assertEquals(20_000L, closed.endMs)
-        assertEquals(200.0, closed.distanceM, 2.0)
+        assertEquals(30_000L, closed.endMs)
+        assertEquals(300.0, closed.distanceM, 3.0)
         assertEquals(next, db.trips().open()?.sync?.id)
+    }
+
+    @Test
+    fun `a trip under the minimum is deleted with its file and saves no parking`() = runTest {
+        val rec = recorder()
+        val id = rec.start(0)
+        (0L..1L).forEach { rec.record(fix(it)) }
+
+        rec.finish(endMs = 1_000, idleMs = 0)
+
+        assertNull(db.trips().byId(id))
+        assertNull(db.trips().open())
+        assertNull(db.parking().observeLatest().first())
+        assertEquals(emptyList(), dir.listFiles().orEmpty().toList())
+    }
+
+    @Test
+    fun `the odometer keeps a trip that GPS missed`() = runTest {
+        val rec = recorder()
+        val id = rec.start(0)
+        rec.record(BikeSample(0, BikeChannel.OdometerM.id, 1_000_000))
+        rec.record(BikeSample(60_000, BikeChannel.OdometerM.id, 1_000_300))
+
+        rec.finish(endMs = 60_000, idleMs = 0)
+
+        assertNotNull(db.trips().byId(id))
     }
 }

@@ -1,5 +1,6 @@
 package dev.yantra.raidos.data.repo
 
+import dev.yantra.raidos.core.model.BikeChannel
 import dev.yantra.raidos.core.model.BikeSample
 import dev.yantra.raidos.core.model.GpsSample
 import dev.yantra.raidos.core.model.RideSamples
@@ -20,6 +21,9 @@ import kotlinx.coroutines.withContext
 
 /** How often buffered samples are forced to storage; a crash loses at most this much ride. */
 private const val SYNC_EVERY_MS = 5_000L
+
+/** Shorter trips (moving the bike in the parking lot, GPS drift) are thrown away. */
+const val MIN_TRIP_M = 200.0
 
 /**
  * Records the ride in progress: one open trip row plus its raw ride file.
@@ -99,7 +103,8 @@ class RideRecorder internal constructor(
     /**
      * Ends the open trip and stores its summary and route line.
      *
-     * Samples after [endMs] (walking away during the grace window) are left out of the summary.
+     * Samples after [endMs] (walking away during the grace window) are left out of the summary. A
+     * trip shorter than [MIN_TRIP_M] is deleted with its ride file and saves no parking spot.
      *
      * Args:
      *     endMs: When the link dropped for the last time.
@@ -122,6 +127,15 @@ class RideRecorder internal constructor(
         val end = endMs ?: all.gps.lastOrNull()?.tMs ?: trip.startMs
         val samples = RideSamples(all.gps.filter { it.tMs <= end }, all.bike.filter { it.tMs <= end })
         val stats = tripStats(samples)
+        // The odometer still measures the ride when GPS was off or denied.
+        val odometer = samples.bike.filter { it.channel == BikeChannel.OdometerM }.map { it.value }
+        val odometerM = if (odometer.isEmpty()) 0 else odometer.max() - odometer.min()
+        if (maxOf(stats.distanceM, odometerM.toDouble()) < MIN_TRIP_M) {
+            // A tombstone, not a row delete: sync may already have uploaded the open trip.
+            trips.markDeleted(trip.sync.id, end, deviceId())
+            files.delete(trip.sync.id)
+            return
+        }
         val route = RouteLine.fromSamples(samples.gps)
         val box = RouteLine.bounds(route)
         trips.upsert(

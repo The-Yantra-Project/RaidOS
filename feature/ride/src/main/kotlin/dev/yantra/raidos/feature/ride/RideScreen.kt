@@ -22,8 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +88,7 @@ private const val RPM_SEGMENTS = 20
  *     onParking: Opens "Where did I park".
  *     onRide: Opens a ride by id.
  *     nav: The in-app navigation provider, if one is loaded.
+ *     onEndRide: Ends the ride being recorded.
  */
 @Composable
 fun RideScreen(
@@ -95,9 +98,11 @@ fun RideScreen(
     onParking: () -> Unit,
     onRide: (String) -> Unit,
     nav: NavProvider?,
+    onEndRide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bike = liveBike()
+    val recording by remember { data.recording() }.collectAsStateWithLifecycle(false)
     val navigating by NavFeed.active.collectAsStateWithLifecycle()
     val route = nav?.takeIf { navigating }
     val scope = rememberCoroutineScope()
@@ -113,6 +118,7 @@ fun RideScreen(
             onParking,
             modifier,
             endRoute.takeIf { route != null },
+            onEndRide.takeIf { recording },
         )
     } else if (route != null) {
         val maneuver by remember { maneuvers }.collectAsStateWithLifecycle(null)
@@ -175,8 +181,25 @@ private fun RideConnected(
     onParking: () -> Unit,
     modifier: Modifier,
     onEndRoute: (() -> Unit)?,
+    onEndRide: (() -> Unit)?,
 ) {
     val (_, _, modeColor) = modeLook(bike.rideMode)
+    var confirmEnd by remember { mutableStateOf(false) }
+    if (confirmEnd && onEndRide != null) {
+        // A stray tap mid-ride would cut the ride short, so ending asks first.
+        AlertDialog(
+            onDismissRequest = { confirmEnd = false },
+            title = { Text("End this ride?") },
+            text = { Text("A new ride starts the next time you start the bike.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEnd = false
+                    onEndRide()
+                }) { Text("End ride") }
+            },
+            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Keep riding") } },
+        )
+    }
     Column(modifier.fillMaxSize().background(RaidColors.Ground)) {
         RideMap(map, maneuver, onEndRoute, Modifier.fillMaxWidth().weight(1f))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(RaidColors.Surface)) {
@@ -224,6 +247,7 @@ private fun RideConnected(
                 ) {
                     DndToggle()
                     Action(RaidIcons.Pin, "Parking", onParking)
+                    if (onEndRide != null) Action(RaidIcons.Check, "End ride") { confirmEnd = true }
                     HoldForSos(Modifier.weight(1f))
                 }
             }

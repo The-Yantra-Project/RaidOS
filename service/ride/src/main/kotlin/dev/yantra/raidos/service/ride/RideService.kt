@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
  *
  * It connects to the paired bike, turns link and engine changes into [TripEvent]s for
  * [TripMachine], records GPS and bike readings while a trip is open, and ends the trip when the
- * grace window expires. It stops once no trip is open and the bike is out of reach; Android starts
+ * grace or engine-off window expires or the rider taps End ride (in the app or the notification). It stops once no trip is open and the bike is out of reach; Android starts
  * it again through [BikePresenceService] when the bike comes back. The trip state is saved after
  * every event, so a restart after Android kills the process resumes the same trip.
  */
@@ -118,6 +118,7 @@ class RideService : LifecycleService() {
         if (intent?.action == ACTION_BIKE_GONE) {
             if (state == TripState.Idle && !linkReady) stop()
         } else {
+            if (intent?.action == ACTION_END_RIDE) events.trySend(TripEvent.EndRequested(System.currentTimeMillis()))
             link.connect(address)
             // After a restart, re-check a pending grace window.
             events.trySend(TripEvent.Tick(System.currentTimeMillis()))
@@ -157,7 +158,11 @@ class RideService : LifecycleService() {
 
     private suspend fun apply(event: TripEvent) {
         val transition = machine.reduce(state, event)
+        val wasInTrip = state.inTrip()
         state = transition.state
+        if (wasInTrip != state.inTrip()) {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+        }
         prefs.edit().putString(KEY_STATE, state.encode()).apply()
         for (effect in transition.effects) {
             when (effect) {
@@ -256,14 +261,25 @@ class RideService : LifecycleService() {
             packageManager.getLaunchIntentForPackage(packageName)?.let {
                 PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
             }
-        return Notification
-            .Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("RaidOS")
-            .setContentText("Bike link active")
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
+        val builder =
+            Notification
+                .Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setContentTitle("RaidOS")
+                .setContentText(if (state.inTrip()) "Recording ride" else "Bike link active")
+                .setContentIntent(open)
+                .setOngoing(true)
+        if (state.inTrip()) {
+            val end =
+                PendingIntent.getForegroundService(
+                    this,
+                    1,
+                    Intent(this, RideService::class.java).setAction(ACTION_END_RIDE),
+                    PendingIntent.FLAG_IMMUTABLE,
+                )
+            builder.addAction(Notification.Action.Builder(null, "End ride", end).build())
+        }
+        return builder.build()
     }
 
     private fun TripState.inTrip() =
@@ -279,6 +295,7 @@ class RideService : LifecycleService() {
         private const val CALLER_EVERY_MS = 2_500L
         private const val ACTION_CONNECT = "dev.yantra.raidos.CONNECT"
         private const val ACTION_BIKE_GONE = "dev.yantra.raidos.BIKE_GONE"
+        private const val ACTION_END_RIDE = "dev.yantra.raidos.END_RIDE"
 
         /**
          * Starts the service and connects to the paired bike; does nothing before pairing.
@@ -296,6 +313,14 @@ class RideService : LifecycleService() {
          *     context: Any context.
          */
         fun bikeGone(context: Context) = start(context, ACTION_BIKE_GONE)
+
+        /**
+         * Ends the ride being recorded; the next engine start begins a new one.
+         *
+         * Args:
+         *     context: Any context.
+         */
+        fun endRide(context: Context) = start(context, ACTION_END_RIDE)
 
         // Android kills an app whose foreground service stops before startForeground, so the checks
         // that make onStartCommand give up are repeated here.

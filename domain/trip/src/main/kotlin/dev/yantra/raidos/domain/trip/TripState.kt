@@ -3,15 +3,23 @@ package dev.yantra.raidos.domain.trip
 /** How long the bike may stay disconnected before the trip ends. */
 const val TRIP_END_GRACE_MS: Long = 2 * 60 * 1000
 
+/** How long the engine may stay off with the link up before the trip ends; longer than a red light. */
+const val TRIP_END_ENGINE_OFF_MS: Long = 5 * 60 * 1000
+
 /**
  * Tunables for the trip state machine.
  *
  * Attributes:
  *     graceMs: Continuous disconnection after which a trip ends.
+ *     engineOffMs: Continuous engine-off time, link still up, after which a trip ends.
  *     startOnEngine: Start trips on engine start instead of on connect. Only useful once the bike
  *         protocol is known to report engine state.
  */
-data class TripRules(val graceMs: Long = TRIP_END_GRACE_MS, val startOnEngine: Boolean = false)
+data class TripRules(
+    val graceMs: Long = TRIP_END_GRACE_MS,
+    val engineOffMs: Long = TRIP_END_ENGINE_OFF_MS,
+    val startOnEngine: Boolean = false,
+)
 
 /** Inputs to the trip state machine, each stamped with the time it happened. */
 sealed interface TripEvent {
@@ -29,6 +37,9 @@ sealed interface TripEvent {
     /** The bike reported the engine running. */
     data class EngineOn(override val atMs: Long) : TripEvent
 
+    /** The rider tapped End ride. */
+    data class EndRequested(override val atMs: Long) : TripEvent
+
     /** Time passed with nothing else happening; lets the grace window expire. */
     data class Tick(override val atMs: Long) : TripEvent
 }
@@ -43,7 +54,10 @@ sealed interface TripState {
     /** No bike and no trip. */
     data object Idle : TripState
 
-    /** Bike connected but no trip yet; only reached when trips start on engine start. */
+    /**
+     * Bike connected but no trip yet; the next engine start begins one. Reached when trips start on
+     * engine start, and after a trip ends while the link stays up.
+     */
     data object Connected : TripState
 
     /**
@@ -56,7 +70,8 @@ sealed interface TripState {
     data class Riding(val startMs: Long, val idleMs: Long = 0) : TripState
 
     /**
-     * A trip is paused by the bike's fuel-saving auto-off; the link is still up.
+     * A trip is paused by the bike's fuel-saving auto-off, or the rider switched the engine off; the
+     * link is still up. The trip ends if the engine stays off past the engine-off window.
      *
      * Attributes:
      *     startMs: When the trip started.
@@ -91,7 +106,7 @@ sealed interface TripEffect {
      *
      * Attributes:
      *     startMs: Trip start time.
-     *     endMs: The moment the link dropped for the last time.
+     *     endMs: When the ride stopped: the last link drop, the engine stop, or the End ride tap.
      *     idleMs: Total engine-off and reconnected-within-grace time.
      */
     data class Ended(val startMs: Long, val endMs: Long, val idleMs: Long) : TripEffect

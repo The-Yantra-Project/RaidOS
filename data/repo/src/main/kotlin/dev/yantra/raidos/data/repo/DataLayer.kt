@@ -54,6 +54,9 @@ class DataLayer(private val context: Context) {
         RideRecorder(database.trips(), database.parking(), rideFiles, { deviceId })
     }
 
+    /** Whether a ride is being recorded right now. */
+    fun recording(): Flow<Boolean> = database.trips().observeRecording()
+
     /** Finished rides, newest first, each with its simplified route for maps. */
     fun finishedRides(): Flow<List<RideOnMap>> = database.trips().observeAll().map { all ->
         all.filter { it.endMs != null }.map {

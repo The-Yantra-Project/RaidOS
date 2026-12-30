@@ -151,6 +151,7 @@ fun RaidOsNavHost(feature: AppFeature? = null, onFeatureOpened: () -> Unit = {})
                     onParking = { nav.navigate(Routes.PARKING) },
                     onRide = openRide,
                     nav = navProvider,
+                    onEndRide = { RideService.endRide(context) },
                     modifier = content,
                 )
             }
