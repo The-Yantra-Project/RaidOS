@@ -1,3 +1,14 @@
+## v0.3.0 (2026-12-31)
+
+### Feat
+
+- **location**: ask for all-the-time location so rides get a route with the app closed
+
+### Fix
+
+- **trip**: take ride distance and speed from the bike, and recompute past rides
+- **app**: regain background location for the ride service whenever the app opens
+
 ## v0.2.0 (2026-12-30)
 
 ### Feat
