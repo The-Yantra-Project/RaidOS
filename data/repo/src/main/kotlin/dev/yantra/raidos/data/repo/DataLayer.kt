@@ -18,10 +18,12 @@ import dev.yantra.raidos.data.telemetry.RouteLine
 import dev.yantra.raidos.data.telemetry.ridesDir
 import dev.yantra.raidos.data.telemetry.toGpx
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -163,6 +165,13 @@ class DataLayer(private val context: Context) {
 
     /** Schedules background upkeep (ride compaction, garage reminders, Drive sync); call once per app start. */
     fun scheduleMaintenance() {
+        val prefs = context.getSharedPreferences("device", Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_STATS_VERSION, 0) < STATS_VERSION) {
+            CoroutineScope(Dispatchers.IO).launch {
+                rideRecorder.restatFinished(System.currentTimeMillis())
+                prefs.edit().putInt(KEY_STATS_VERSION, STATS_VERSION).apply()
+            }
+        }
         CompactRidesWorker.schedule(context)
         GarageReminderWorker.schedule(context)
         DriveSync.request(context, now = true)
@@ -175,6 +184,9 @@ class DataLayer(private val context: Context) {
     }
 
     private companion object {
+        // Raise to recompute every ride's stats once at the next app start, after the stats rules change.
+        const val STATS_VERSION = 1
+        const val KEY_STATS_VERSION = "stats_version"
         val SYNCED_TABLES =
             arrayOf(
                 "trips",

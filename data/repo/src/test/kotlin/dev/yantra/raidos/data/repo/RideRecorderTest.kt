@@ -105,4 +105,25 @@ class RideRecorderTest {
 
         assertNotNull(db.trips().byId(id))
     }
+
+    @Test
+    fun `restat replaces gps stats with the bike's and skips rides without bike readings`() = runTest {
+        val rec = recorder()
+        val withBike = rec.start(0)
+        (0L..10L).forEach { rec.record(fix(it)) }
+        rec.record(BikeSample(0, BikeChannel.OdometerM.id, 1_000_000))
+        rec.record(BikeSample(10_000, BikeChannel.OdometerM.id, 1_000_500))
+        rec.finish(endMs = 10_000, idleMs = 0)
+        db.trips().upsert(db.trips().byId(withBike)!!.copy(distanceM = 0.0))
+        val gpsOnly = rec.start(20_000)
+        (20L..50L).forEach { rec.record(fix(it)) }
+        rec.finish(endMs = 50_000, idleMs = 0)
+
+        rec.restatFinished(nowMs = 99_000)
+
+        val fixed = assertNotNull(db.trips().byId(withBike))
+        assertEquals(500.0, fixed.distanceM)
+        assertEquals(99_000L, fixed.sync.updatedAtMs)
+        assertEquals(50_000L, db.trips().byId(gpsOnly)!!.sync.updatedAtMs)
+    }
 }

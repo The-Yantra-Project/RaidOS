@@ -17,13 +17,14 @@ import dev.yantra.raidos.domain.trip.tripStats
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** How often buffered samples are forced to storage; a crash loses at most this much ride. */
 private const val SYNC_EVERY_MS = 5_000L
 
 /** Shorter trips (moving the bike in the parking lot, GPS drift) are thrown away. */
-const val MIN_TRIP_M = 200.0
+const val MIN_TRIP_M = 100.0
 
 /**
  * Records the ride in progress: one open trip row plus its raw ride file.
@@ -114,6 +115,38 @@ class RideRecorder internal constructor(
         trips.open()?.let { finishOpen(it, endMs, idleMs) }
     }
 
+    /**
+     * Recomputes the stats of finished rides from their ride files, so rides stored before stats
+     * came from the bike show the bike's distance and speed. Rides without bike readings, or
+     * without a ride file on this phone, are left as they are.
+     *
+     * Args:
+     *     nowMs: Change time to stamp, so sync carries the new stats to other phones.
+     */
+    suspend fun restatFinished(nowMs: Long) = withContext(io) {
+        for (trip in trips.observeAll().first()) {
+            val end = trip.endMs ?: continue
+            val all =
+                try {
+                    files.read(trip.sync.id)
+                } catch (_: CorruptRideException) {
+                    continue
+                }
+            val bike = all.bike.filter { it.tMs <= end }
+            if (bike.none { it.channel == BikeChannel.OdometerM }) continue
+            val stats = tripStats(RideSamples(all.gps.filter { it.tMs <= end }, bike))
+            trips.upsert(
+                trip.copy(
+                    sync = trip.sync.copy(updatedAtMs = nowMs, deviceId = deviceId()),
+                    distanceM = stats.distanceM,
+                    topSpeedKmh = stats.topSpeedKmh,
+                    avgSpeedKmh = stats.avgSpeedKmh,
+                    maxRpm = stats.maxRpm,
+                ),
+            )
+        }
+    }
+
     private suspend fun finishOpen(trip: TripEntity, endMs: Long?, idleMs: Long) {
         writer?.close()
         writer = null
@@ -127,10 +160,7 @@ class RideRecorder internal constructor(
         val end = endMs ?: all.gps.lastOrNull()?.tMs ?: trip.startMs
         val samples = RideSamples(all.gps.filter { it.tMs <= end }, all.bike.filter { it.tMs <= end })
         val stats = tripStats(samples)
-        // The odometer still measures the ride when GPS was off or denied.
-        val odometer = samples.bike.filter { it.channel == BikeChannel.OdometerM }.map { it.value }
-        val odometerM = if (odometer.isEmpty()) 0 else odometer.max() - odometer.min()
-        if (maxOf(stats.distanceM, odometerM.toDouble()) < MIN_TRIP_M) {
+        if (stats.distanceM < MIN_TRIP_M) {
             // A tombstone, not a row delete: sync may already have uploaded the open trip.
             trips.markDeleted(trip.sync.id, end, deviceId())
             files.delete(trip.sync.id)

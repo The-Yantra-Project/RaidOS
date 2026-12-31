@@ -47,4 +47,22 @@ class TripStatsTest {
         assertEquals(4_200, tripStats(RideSamples(emptyList(), bike)).maxRpm)
         assertNull(tripStats(RideSamples.Empty).maxRpm)
     }
+
+    @Test
+    fun `bike odometer and speed win over gps`() {
+        val bike =
+            listOf(
+                BikeSample(0, BikeChannel.OdometerM.id, 1_000_000),
+                BikeSample(0, BikeChannel.SpeedKmh.id, 30),
+                BikeSample(5_000, BikeChannel.SpeedKmh.id, 42),
+                BikeSample(10_000, BikeChannel.SpeedKmh.id, 0),
+                BikeSample(60_000, BikeChannel.OdometerM.id, 1_000_100),
+            )
+        val gps = (0..10).map { fix(it * 10L, 129_716_000 + it * 9_000, 1_000) }
+        val stats = tripStats(RideSamples(gps, bike))
+        assertEquals(100.0, stats.distanceM)
+        assertEquals(42f, stats.topSpeedKmh)
+        assertEquals(10_000L, stats.movingMs)
+        assertEquals(36f, stats.avgSpeedKmh, 0.01f)
+    }
 }
