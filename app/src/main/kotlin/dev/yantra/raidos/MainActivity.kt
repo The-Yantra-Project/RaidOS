@@ -22,7 +22,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        RideService.connect(this) // auto-connect on launch; a no-op until the bike is paired
         if (savedInstanceState == null) open(intent)
         setContent {
             val appearance by AppearancePrefs.state()
@@ -38,6 +37,13 @@ class MainActivity : ComponentActivity() {
             }
             RaidOsTheme(dark) { RaidOsNavHost(feature.value) { feature.value = null } }
         }
+    }
+
+    // Every return to the app, not only launch: a service the bike started in the background has no
+    // location access, and only a start while the app is visible adds it back.
+    override fun onStart() {
+        super.onStart()
+        RideService.connect(this) // a no-op until the bike is paired
     }
 
     private val feature = mutableStateOf<AppFeature?>(null)
