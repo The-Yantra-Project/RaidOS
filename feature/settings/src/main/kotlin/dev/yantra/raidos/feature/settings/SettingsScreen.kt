@@ -1,6 +1,8 @@
 package dev.yantra.raidos.feature.settings
 
 import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -109,6 +111,12 @@ fun SettingsScreen(
     var notificationsOn by remember { mutableStateOf(NotificationBridge.isEnabled(context)) }
     var dndAccess by remember { mutableStateOf(RideDnd.hasAccess(context)) }
     var dndAuto by remember { mutableStateOf(RideDnd.auto(context)) }
+    var locationAlways by remember { mutableStateOf(granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }
+    // Android grants "all the time" only after "while using", so each tap asks for the next step.
+    val askLocation =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            locationAlways = granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        }
     val scope = rememberCoroutineScope()
     val name by remember { data.garage.bikeName }.collectAsStateWithLifecycle("Raider")
     val registration by remember { data.garage.registration }.collectAsStateWithLifecycle(null)
@@ -117,6 +125,7 @@ fun SettingsScreen(
         // Re-check after returning from system settings.
         notificationsOn = NotificationBridge.isEnabled(context)
         dndAccess = RideDnd.hasAccess(context)
+        locationAlways = granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         intercom = Intercom.chosen(context)
         onPauseOrDispose { }
     }
@@ -233,6 +242,27 @@ fun SettingsScreen(
 
         MonoLabel("Riding", Modifier.padding(top = 8.dp))
         RaidCard(padding = 0.dp) {
+            SettingRow(
+                RaidIcons.Pin,
+                "Location all the time",
+                if (locationAlways) {
+                    "Rides get a route even with the app closed"
+                } else {
+                    "Needed for a route when the bike starts with the app closed"
+                },
+            ) {
+                if (!locationAlways) {
+                    TextButton(onClick = {
+                        askLocation.launch(
+                            if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) {
+                                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                            } else {
+                                Manifest.permission.ACCESS_FINE_LOCATION
+                            },
+                        )
+                    }) { Text("Allow") }
+                }
+            }
             SettingRow(
                 RaidIcons.Nav,
                 "Directions and calls",
@@ -454,3 +484,6 @@ private fun SettingRow(
         trailing()
     }
 }
+
+private fun granted(context: Context, permission: String) =
+    context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED

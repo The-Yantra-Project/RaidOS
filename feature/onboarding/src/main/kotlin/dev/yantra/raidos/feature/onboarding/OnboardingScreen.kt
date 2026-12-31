@@ -429,6 +429,19 @@ private fun PermissionsStep() {
             askLocation.launch(LOCATION_PERMISSIONS)
         }
         PermissionRow(
+            RaidIcons.Pin,
+            "Location all the time",
+            "Records the route when the bike starts RaidOS with the app closed. Pick \"Allow all the time\".",
+            granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+        ) {
+            // Android only offers "all the time" once "while using" is granted.
+            if (granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) {
+                ask.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            } else {
+                askLocation.launch(LOCATION_PERMISSIONS)
+            }
+        }
+        PermissionRow(
             RaidIcons.Bike,
             "Nearby devices",
             "Connects to the bike and lists the intercom.",
